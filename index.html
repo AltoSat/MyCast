@@ -931,17 +931,11 @@
       <button id="closeSettings" type="button" class="icon-btn" aria-label="閉じる">✕</button>
     </div>
     <div class="tabs">
-      <button type="button" class="tab-btn is-active" data-tab="folders">個別プロンプト</button>
-      <button type="button" class="tab-btn" data-tab="common">共通プロンプト</button>
+      <button type="button" class="tab-btn is-active" data-tab="common">共通プロンプト</button>
       <button type="button" class="tab-btn" data-tab="data">データ<span class="tab-badge" id="dataTabBadge"></span></button>
     </div>
     <div class="tab-scroll">
-      <div id="tabFolders" class="tab-panel">
-        <p class="note">左の矢印でテーマ一覧を開閉。⠿ をドラッグで並び替え・別プロンプトへ移動。行をタップで編集。</p>
-        <div id="foldersList"></div>
-        <button id="addFolderBtn" type="button" class="add-btn" style="margin-top:12px">+ 個別プロンプトを追加</button>
-      </div>
-      <div id="tabCommon" class="tab-panel" hidden>
+      <div id="tabCommon" class="tab-panel">
         <div class="field">
           <label>共通プロンプト<span class="hint2">各個別プロンプトと結合してコピーされます</span></label>
           <textarea id="commonPromptInput" rows="16" placeholder="共通プロンプト本文（{theme} でテーマ名を差し込み）"></textarea>
@@ -1030,6 +1024,127 @@
 <input type="file" id="fileInput" accept="audio/*,.m4a,.mp3,.aac,.wav,.m4b,.ogg,.oga,.flac,.opus" hidden>
 <audio id="audio" playsinline preload="metadata"></audio>
 
+<script type="text/plain" id="pitchWorkletSrc">
+/* WSOLA pitch shifter: テンポ維持のまま音程のみ変更（時間伸縮 → リサンプル） */
+class WsolaPitch extends AudioWorkletProcessor {
+  constructor(){
+    super();
+    var sr = sampleRate;
+    this.p = 1;
+    this.Hs = Math.round(sr * 0.014);
+    this.N = this.Hs * 2;
+    this.D = Math.round(sr * 0.010);
+    this.win = new Float32Array(this.N);
+    for(var i = 0; i < this.N; i++) this.win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / this.N);
+    this.CI = 32768; this.CZ = 16384;
+    this.inBuf = [new Float32Array(this.CI), new Float32Array(this.CI)];
+    this.mix = new Float32Array(this.CI);
+    this.zBuf = [new Float32Array(this.CZ), new Float32Array(this.CZ)];
+    this.reset();
+    var self = this;
+    this.port.onmessage = function(e){
+      if(e.data && typeof e.data.ratio === 'number' && e.data.ratio > 0.5 && e.data.ratio < 2) self.p = e.data.ratio;
+    };
+  }
+  reset(){
+    this.inBase = 0; this.inEnd = 0;
+    this.zBase = 0; this.zDone = 0;
+    this.k = 0; this.tk = 0; this.sPrev = -1;
+    this.zRead = 1; this.started = false;
+    for(var c = 0; c < 2; c++){ this.inBuf[c].fill(0); this.zBuf[c].fill(0); }
+    this.mix.fill(0);
+  }
+  pushInput(inp, n){
+    if(this.inEnd - this.inBase + n > this.CI){
+      var keep = Math.min(this.sPrev >= 0 ? this.sPrev + this.Hs : this.inEnd, Math.round(this.tk) - this.D) - 64;
+      var drop = Math.max(0, Math.min(keep - this.inBase, this.inEnd - this.inBase));
+      if(drop > 0){
+        var len = this.inEnd - this.inBase - drop;
+        for(var c = 0; c < 2; c++) this.inBuf[c].copyWithin(0, drop, drop + len);
+        this.mix.copyWithin(0, drop, drop + len);
+        this.inBase += drop;
+      }
+      if(this.inEnd - this.inBase + n > this.CI){ this.reset(); }
+    }
+    var o = this.inEnd - this.inBase;
+    var ch0 = inp[0], ch1 = inp[1] || inp[0];
+    for(var i = 0; i < n; i++){
+      var a = ch0 ? ch0[i] : 0, b = ch1 ? ch1[i] : 0;
+      this.inBuf[0][o + i] = a; this.inBuf[1][o + i] = b; this.mix[o + i] = 0.5 * (a + b);
+    }
+    this.inEnd += n;
+  }
+  findBest(nom){
+    if(this.sPrev < 0) return nom;
+    var Hs = this.Hs, D = this.D, m = this.mix, base = this.inBase;
+    var lo = Math.max(nom - D, base, 0), hi = nom + D;
+    var ref0 = this.sPrev + Hs - base, i, a, refE = 0;
+    for(i = 0; i < Hs; i += 2){ a = m[ref0 + i]; refE += a * a; }
+    if(refE < 1e-9) return nom;
+    var best = -1e30, bestS = nom;
+    for(var s = lo; s <= hi; s++){
+      var so = s - base, c = 0, e = 0;
+      for(i = 0; i < Hs; i += 2){ var x = m[so + i]; c += m[ref0 + i] * x; e += x * x; }
+      if(e < 1e-9) continue;
+      var score = c / Math.sqrt(e * refE) - 0.03 * Math.abs(s - nom) / D;
+      if(score > best){ best = score; bestS = s; }
+    }
+    return bestS;
+  }
+  makeFrames(){
+    var Hs = this.Hs, N = this.N, D = this.D;
+    for(;;){
+      var nom = Math.round(this.tk);
+      if(this.inEnd < nom + D + N) return;
+      var s = this.findBest(nom);
+      var zp = this.k * Hs;
+      if(zp + N - this.zBase > this.CZ){
+        var drop = Math.floor(this.zRead) - 4 - this.zBase;
+        if(drop > 0){
+          for(var c0 = 0; c0 < 2; c0++){
+            this.zBuf[c0].copyWithin(0, drop, this.CZ);
+            this.zBuf[c0].fill(0, this.CZ - drop);
+          }
+          this.zBase += drop;
+        }
+        if(zp + N - this.zBase > this.CZ){ this.reset(); return; }
+      }
+      var zo = zp - this.zBase, so = s - this.inBase, w = this.win;
+      for(var c = 0; c < 2; c++){
+        var zb = this.zBuf[c], xb = this.inBuf[c];
+        for(var i = 0; i < N; i++) zb[zo + i] += w[i] * xb[so + i];
+      }
+      this.sPrev = s; this.k++; this.zDone = this.k * Hs;
+      this.tk += Hs / this.p;
+    }
+  }
+  process(inputs, outputs){
+    var out = outputs[0];
+    if(!out || !out.length) return true;
+    var n = out[0].length;
+    var inp = inputs[0] && inputs[0].length ? inputs[0] : [];
+    this.pushInput(inp, n);
+    this.makeFrames();
+    var o0 = out[0], o1 = out[1] || null;
+    var z0 = this.zBuf[0], z1 = this.zBuf[1], p = this.p;
+    if(!this.started && this.zDone - this.zRead >= this.Hs * 2) this.started = true;
+    for(var i = 0; i < n; i++){
+      var i0 = Math.floor(this.zRead);
+      if(!this.started || this.zDone < i0 + 3){ this.started = false; o0[i] = 0; if(o1) o1[i] = 0; continue; }
+      var f = this.zRead - i0, j = i0 - 1 - this.zBase;
+      var a0 = z0[j], b0 = z0[j + 1], c0 = z0[j + 2], d0 = z0[j + 3];
+      o0[i] = b0 + 0.5 * f * (c0 - a0 + f * (2 * a0 - 5 * b0 + 4 * c0 - d0 + f * (3 * (b0 - c0) + d0 - a0)));
+      if(o1){
+        var a1 = z1[j], b1 = z1[j + 1], c1 = z1[j + 2], d1 = z1[j + 3];
+        o1[i] = b1 + 0.5 * f * (c1 - a1 + f * (2 * a1 - 5 * b1 + 4 * c1 - d1 + f * (3 * (b1 - c1) + d1 - a1)));
+      }
+      this.zRead += p;
+    }
+    return true;
+  }
+}
+registerProcessor('wsola-pitch', WsolaPitch);
+</script>
 <script>
 (function(){
 'use strict';
@@ -1043,7 +1158,7 @@ var LONG_PRESS_MS = 550;
 var DEFAULT_PROMPT = '以下のソースを参考に、テーマ「{theme}」について音声でわかりやすく解説してください。';
 var ICON_FILE = 'icon.png';
 var TABS = ['new', 'generating', 'unplayed', 'played'];
-var SETTINGS_TABS = ['folders', 'common', 'data'];
+var SETTINGS_TABS = ['common', 'data'];
 var MIN_THEME_LEN = 2;
 var PLAY_MODES = ['single', 'continue'];
 var SPEED_STEPS = [1.0, 1.2, 1.5, 2.0];
@@ -2086,7 +2201,7 @@ function addNewFolder(){
   state.selectedPromptId = f.id;
   state.selectedThemeId = null;
   save();
-  renderFoldersEditor();
+  
   renderPromptTags();
   renderThemeTags();
   renderShareBtn();
@@ -2270,81 +2385,6 @@ function renderCommonPrompt(){
   if(document.activeElement !== el) el.value = state.commonPrompt;
 }
 
-function renderFoldersEditor(){
-  var el = $('#foldersList'); if(!el) return;
-  el.innerHTML = '';
-
-  state.prompts.forEach(function(folder){
-    var card = document.createElement('div');
-    card.className = 'settings-folder';
-    card.dataset.folderId = folder.id;
-
-    var themesHtml = '';
-    if(folder.themes.length){
-      themesHtml = folder.themes.map(function(t){
-        return (
-          '<div class="theme-item" data-theme-id="' + esc(t.id) + '" data-parent-folder="' + esc(folder.id) + '">' +
-            '<div class="theme-name-label">' + esc(t.name || '(無題)') + '</div>' +
-            '<div class="drag-grip" data-drag-theme aria-label="ドラッグ">⠿</div>' +
-          '</div>'
-        );
-      }).join('');
-    } else {
-      themesHtml = '<div class="empty-themes">テーマなし</div>';
-    }
-
-    card.innerHTML =
-      '<div class="folder-head-row" data-folder-head>' +
-        '<button type="button" class="folder-toggle" data-folder-toggle aria-label="テーマ一覧を開閉" aria-expanded="' + (folder.open ? 'true' : 'false') + '">' + SVG_CHEV + '</button>' +
-        '<div class="folder-name-label">' + esc(folder.name || '(無題)') + '</div>' +
-        '<div class="folder-count-label">' + folder.themes.length + '</div>' +
-        '<div class="drag-grip" data-drag-folder aria-label="ドラッグ">⠿</div>' +
-      '</div>' +
-      '<div class="themes-list"' + (folder.open ? '' : ' hidden') + '>' +
-        themesHtml +
-        '<button type="button" class="add-theme-inline" data-add-theme="' + esc(folder.id) + '">+ テーマを追加</button>' +
-      '</div>';
-
-    var headRow = card.querySelector('[data-folder-head]');
-    headRow.addEventListener('click', function(e){
-      if(e.target.closest('[data-drag-folder]')) return;
-      if(e.target.closest('[data-folder-toggle]')) return;
-      openFolderEdit(folder.id);
-    });
-
-    var toggleBtn = card.querySelector('[data-folder-toggle]');
-    if(toggleBtn) toggleBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      folder.open = !folder.open;
-      save();
-      renderFoldersEditor();
-    });
-
-    card.querySelectorAll('.theme-item').forEach(function(row){
-      row.addEventListener('click', function(e){
-        if(e.target.closest('[data-drag-theme]')) return;
-        openThemeEdit(folder.id, row.dataset.themeId);
-      });
-    });
-
-    var addThemeBtn = card.querySelector('[data-add-theme]');
-    if(addThemeBtn) addThemeBtn.addEventListener('click', function(e){
-      e.stopPropagation();
-      var newTheme = { id: uid(), name: '', source: '' };
-      folder.themes.push(newTheme);
-      folder.open = true;
-      save();
-      renderFoldersEditor();
-      if(folder.id === state.selectedPromptId) renderThemeTags();
-      updateDataTabBadge();
-      setTimeout(function(){ openThemeEdit(folder.id, newTheme.id); }, 60);
-    });
-
-    el.appendChild(card);
-  });
-}
-
-/* ── Edit modal ── */
 function openFolderEdit(folderId){
   var folder = state.prompts.find(function(p){ return p.id === folderId; });
   if(!folder) return;
@@ -2369,7 +2409,7 @@ function openFolderEdit(folderId){
     }
     save();
     closeEditModal();
-    renderFoldersEditor();
+    
     renderPromptTags();
     renderThemeTags();
     renderShareBtn();
@@ -2406,7 +2446,7 @@ function moveThemeToFolder(newFolderId){
   editing.folderId = dst.id;
   if(state.selectedThemeId === theme.id) state.selectedPromptId = dst.id;
   save();
-  renderFoldersEditor();
+  
   renderPromptTags();
   renderThemeTags();
   renderShareBtn();
@@ -2441,7 +2481,7 @@ function openThemeEdit(folderId, themeId){
     }
     save();
     closeEditModal();
-    renderFoldersEditor();
+    
     if(curFolder.id === state.selectedPromptId) renderThemeTags();
     renderShareBtn();
     updateDataTabBadge();
@@ -2473,12 +2513,12 @@ function bindEditModalInputs(){
   nameEl.addEventListener('input', function(){
     if(editing.type === 'folder'){
       var f = state.prompts.find(function(p){ return p.id === editing.folderId; });
-      if(f){ f.name = nameEl.value; save(); renderPromptTags(); renderFoldersEditor(); }
+      if(f){ f.name = nameEl.value; save(); renderPromptTags(); }
     } else if(editing.type === 'theme'){
       var f2 = state.prompts.find(function(p){ return p.id === editing.folderId; });
       if(!f2) return;
       var t = f2.themes.find(function(x){ return x.id === editing.themeId; });
-      if(t){ t.name = nameEl.value; save(); renderFoldersEditor(); if(f2.id === state.selectedPromptId) renderThemeTags(); }
+      if(t){ t.name = nameEl.value; save(); if(f2.id === state.selectedPromptId) renderThemeTags(); }
     }
     updateDataTabBadge();
   });
@@ -2549,7 +2589,7 @@ function moveThemeToPrompt(themeId, folderId){
   dst.open = true;
   if(state.selectedThemeId === th.id) state.selectedPromptId = dst.id;
   save();
-  renderPromptTags(); renderThemeTags(); renderFoldersEditor(); renderShareBtn(); updateDataTabBadge();
+  renderPromptTags(); renderThemeTags(); renderShareBtn(); updateDataTabBadge();
   showToast('「' + (th.name || '(無題)') + '」を「' + (dst.name || '(無題)') + '」へ移動しました');
 }
 
@@ -2676,7 +2716,7 @@ function initTagInteractions(){
     if(d.kind === 'prompt') state.prompts.sort(by);
     else { var f = getSelectedFolder(); if(f) f.themes.sort(by); }
     save();
-    renderPromptTags(); renderThemeTags(); renderFoldersEditor(); updateDataTabBadge();
+    renderPromptTags(); renderThemeTags(); updateDataTabBadge();
   }
 
   document.addEventListener('pointermove', function(e){
@@ -3109,10 +3149,11 @@ async function ensureAudioUrl(id){
   return audioUrls[id];
 }
 
-async function playEntry(id){
+async function playEntry(id, auto){
   var entry = getEntry(id);
   if(!entry) return;
   if(!entry.hasAudio){ pickFileFor(id); return; }
+  preparePlayback(!auto);
 
   if(currentId === id && audio.src){
     if(audio.paused || audio.ended) audio.play().catch(function(){});
@@ -3189,7 +3230,7 @@ function togglePlay(){
     showToast('音声が取り込まれたCastがありません');
     return;
   }
-  applyPitch();
+  preparePlayback(true);
   if(audio.paused || audio.ended) audio.play().catch(function(){});
   else audio.pause();
 }
@@ -3225,7 +3266,7 @@ async function onEnded(){
     var unplayed = state.history.filter(function(h){ return h.hasAudio && !h.read; });
     if(unplayed.length){
       unplayed.sort(function(a,b){ return (a.number||0) - (b.number||0); });
-      playEntry(unplayed[0].id);
+      playEntry(unplayed[0].id, true);
       return;
     }
     document.body.classList.remove('is-playing');
@@ -3308,72 +3349,154 @@ function cycleSpeed(){
   setRate(next);
 }
 
-/* ── Pitch (#0 変更なし / #1 半音 / #2 全音)：速度を変えずに音程のみ変更 ── */
-var pitchCtx = null, pitchSrc = null, pitchNode = null, pitchRouted = null;
-var PITCH_RATIO = [1, Math.pow(2, 1/12), Math.pow(2, 2/12)];
-
-function createPitchShifter(ctx){
-  var sr = ctx.sampleRate, bufT = 0.1, fadeT = 0.05;
-  var n = Math.round(bufT * sr), f = Math.round(fadeT * sr);
-  function mk(fn){ var b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); for(var i=0;i<n;i++) d[i] = fn(i); return b; }
-  function src(b){ var o = ctx.createBufferSource(); o.buffer = b; o.loop = true; return o; }
-  var fade = mk(function(i){ return i < f ? Math.sqrt(i/f) : (i >= n - f ? Math.sqrt((n-i)/f) : 1); });
-  var down = mk(function(i){ return i / n; });
-  var up = mk(function(i){ return (n - i) / n; });
-  var input = ctx.createGain(), output = ctx.createGain();
-  var m1 = src(down), m2 = src(down), m3 = src(up), m4 = src(up), f1 = src(fade), f2 = src(fade);
-  var g1 = ctx.createGain(), g2 = ctx.createGain(), g3 = ctx.createGain(), g4 = ctx.createGain();
-  var mg1 = ctx.createGain(), mg2 = ctx.createGain(), x1 = ctx.createGain(), x2 = ctx.createGain();
-  var d1 = ctx.createDelay(1), d2 = ctx.createDelay(1);
-  mg1.gain.value = 0; mg2.gain.value = 0; x1.gain.value = 0; x2.gain.value = 0;
-  m1.connect(g1); g1.connect(mg1); m3.connect(g3); g3.connect(mg1); mg1.connect(d1.delayTime);
-  m2.connect(g2); g2.connect(mg2); m4.connect(g4); g4.connect(mg2); mg2.connect(d2.delayTime);
-  f1.connect(x1.gain); f2.connect(x2.gain);
-  input.connect(d1); d1.connect(x1); x1.connect(output);
-  input.connect(d2); d2.connect(x2); x2.connect(output);
-  var t = ctx.currentTime + 0.05, t2 = t + bufT - fadeT;
-  m1.start(t); m3.start(t); f1.start(t);
-  m2.start(t2); m4.start(t2); f2.start(t2);
-  function setRatio(r){
-    var mult = 2 * (r - 1), isUp = mult > 0, a = Math.abs(mult) * 0.05, now = ctx.currentTime;
-    g1.gain.value = g2.gain.value = isUp ? 0 : 1;
-    g3.gain.value = g4.gain.value = isUp ? 1 : 0;
-    mg1.gain.setTargetAtTime(a, now, 0.01);
-    mg2.gain.setTargetAtTime(a, now, 0.01);
-  }
-  return { input: input, output: output, setRatio: setRatio };
+function attachAudioEvents(el){
+  var on = function(ev, fn){ el.addEventListener(ev, function(e){ if(el !== audio) return; fn(e); }); };
+  on('play', function(){
+    applyPitch();
+    if(pitchCtx){
+      var t0 = audio.currentTime;
+      setTimeout(function(){
+        if(pitchCtx && !audio.paused && audio.currentTime === t0 && pitchCtx.state !== 'running'){
+          pitchNeedsRebuild = true;
+          audio.pause();
+          showToast('音声処理をリセットしました。もう一度再生を押してください');
+        }
+      }, 1500);
+    }
+    document.body.classList.add('is-playing');
+    if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+    renderHistory(); updatePlayer();
+  });
+  on('pause', function(){
+    document.body.classList.remove('is-playing');
+    if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    renderHistory(); updatePlayer();
+    if(currentId){
+      audioPositions[currentId] = audio.currentTime || 0;
+      if(db) dbSavePos(currentId, audioPositions[currentId]).catch(function(){});
+    }
+  });
+  on('loadedmetadata', function(){
+    if(currentId){
+      var entry = getEntry(currentId);
+      if(entry && isFinite(audio.duration) && audio.duration > 0 &&
+         Math.abs((entry.audioDuration || 0) - audio.duration) > 0.5){
+        entry.audioDuration = audio.duration;
+        save(); renderHistory();
+      }
+    }
+    setSeekUI(); updatePositionState();
+  });
+  on('timeupdate', function(){
+    if(currentId) audioPositions[currentId] = audio.currentTime;
+    if(!scrubbing) setSeekUI();
+    updatePositionState();
+    var now = Date.now();
+    if(currentId && !audio.paused && now - lastPosSaveAt > 4000){
+      lastPosSaveAt = now;
+      if(db) dbSavePos(currentId, audio.currentTime || 0).catch(function(){});
+    }
+  });
+  on('ended', onEnded);
+  on('error', function(){ showToast('この音声を再生できませんでした'); });
 }
 
-function ensurePitchGraph(){
-  if(pitchCtx) return true;
+/* ── Pitch (#0 変更なし / #1 半音 / #2 全音)：WSOLA方式でテンポを保ったまま音程のみ変更 ── */
+var pitchCtx = null, pitchSrc = null, pitchNode = null, pitchRouted = null;
+var pitchReady = false, pitchModuleUrl = null, pitchNeedsRebuild = false;
+var PITCH_RATIO = [1, Math.pow(2, 1/12), Math.pow(2, 2/12)];
+
+/* audio要素を新品に差し替える（Web Audioとの接続は要素に紐づくため、接続を解除する唯一の方法） */
+function swapAudioElement(){
+  var old = audio, src = old.src, t = old.currentTime || 0;
+  if(currentId && audioPositions[currentId] > t) t = audioPositions[currentId];
+  var el = document.createElement('audio');
+  el.id = 'audio'; el.setAttribute('playsinline', ''); el.preload = 'metadata';
+  old.parentNode.insertBefore(el, old);
+  try{ old.pause(); }catch(e){}
+  old.removeAttribute('src');
+  try{ old.load(); }catch(e){}
+  old.parentNode.removeChild(old);
+  audio = el;
+  attachAudioEvents(el);
+  if(src){
+    el.src = src;
+    el.playbackRate = state.rate;
+    if('preservesPitch' in el) el.preservesPitch = true;
+    if(t > 0.5){ try{ el.currentTime = t; }catch(e){} }
+    el.addEventListener('loadedmetadata', function(){
+      if(t > 0.5 && isFinite(el.duration) && Math.abs(el.currentTime - t) > 1){ try{ el.currentTime = t; }catch(e){} }
+      setSeekUI(); updatePositionState();
+    }, { once: true });
+  }
+}
+
+function buildPitchGraph(){
   var AC = window.AudioContext || window.webkitAudioContext;
-  if(!AC) return false;
+  if(!AC || !window.AudioWorkletNode) return false;
   try{
-    pitchCtx = new AC();
-    pitchSrc = pitchCtx.createMediaElementSource(audio);
-    pitchNode = createPitchShifter(pitchCtx);
-    pitchNode.output.connect(pitchCtx.destination);
-    pitchRouted = null;
-    pitchCtx.onstatechange = function(){
-      if(pitchCtx && (pitchCtx.state === 'interrupted' || (pitchCtx.state === 'suspended' && !audio.paused))){
-        pitchCtx.resume().catch(function(){});
+    var ctx = new AC();
+    if(!ctx.audioWorklet){ try{ ctx.close(); }catch(e){} return false; }
+    pitchCtx = ctx;
+    pitchSrc = ctx.createMediaElementSource(audio);
+    pitchSrc.connect(ctx.destination);   // ワークレット準備完了までは素通し
+    pitchRouted = 'bypass'; pitchReady = false; pitchNode = null;
+    if(!pitchModuleUrl){
+      pitchModuleUrl = URL.createObjectURL(new Blob([$('#pitchWorkletSrc').textContent], { type: 'application/javascript' }));
+    }
+    ctx.audioWorklet.addModule(pitchModuleUrl).then(function(){
+      if(ctx !== pitchCtx) return;
+      pitchNode = new AudioWorkletNode(ctx, 'wsola-pitch', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      pitchNode.connect(ctx.destination);
+      pitchReady = true;
+      applyPitch();
+    }).catch(function(err){
+      console.warn('pitch worklet failed', err);
+      if(ctx !== pitchCtx) return;
+      state.pitch = 0; save(); updatePitchBtn();
+      showToast('この環境では音程変更を使えません');
+    });
+    ctx.onstatechange = function(){
+      if(ctx === pitchCtx && (ctx.state === 'interrupted' || (ctx.state === 'suspended' && !audio.paused))){
+        ctx.resume().catch(function(){});
       }
     };
     return true;
-  }catch(e){ console.warn('pitch graph failed', e); pitchCtx = null; return false; }
+  }catch(e){ console.warn('pitch graph failed', e); pitchCtx = null; pitchSrc = null; return false; }
 }
 
 function applyPitch(){
-  if(state.pitch === 0 && !pitchCtx) return;
-  if(!ensurePitchGraph()) return;
+  if(!pitchCtx && state.pitch === 0) return;
+  if(!pitchCtx && !buildPitchGraph()) return;
   if(pitchCtx.state !== 'running') pitchCtx.resume().catch(function(){});
-  var want = state.pitch === 0 ? 'bypass' : 'shift';
+  var want = (state.pitch > 0 && pitchReady) ? 'shift' : 'bypass';
+  if(want === 'shift') pitchNode.port.postMessage({ ratio: PITCH_RATIO[state.pitch] });
   if(pitchRouted !== want){
     try{ pitchSrc.disconnect(); }catch(e){}
-    pitchSrc.connect(want === 'bypass' ? pitchCtx.destination : pitchNode.input);
+    pitchSrc.connect(want === 'shift' ? pitchNode : pitchCtx.destination);
     pitchRouted = want;
   }
-  if(want === 'shift') pitchNode.setRatio(PITCH_RATIO[state.pitch]);
+}
+
+function teardownPitch(){
+  if(!pitchCtx) return;
+  var c = pitchCtx;
+  pitchCtx = null; pitchSrc = null; pitchNode = null; pitchReady = false; pitchRouted = null;
+  try{ c.close(); }catch(e){}
+  swapAudioElement();
+}
+
+/* 再生開始の直前（ユーザー操作の中）で呼ぶ。接続が壊れていたら作り直し、#0なら素の再生に戻す */
+function preparePlayback(allowSwap){
+  if(!pitchCtx && state.pitch === 0) return;
+  var playing = !audio.paused && !audio.ended;
+  if(allowSwap && !playing && pitchCtx){
+    if(state.pitch === 0 || pitchNeedsRebuild || pitchCtx.state === 'interrupted' || pitchCtx.state === 'closed'){
+      pitchNeedsRebuild = false;
+      teardownPitch();
+    }
+  }
+  applyPitch();
 }
 
 function updatePitchBtn(){
@@ -3547,7 +3670,7 @@ function switchSettingsTab(name, direction){
   var dir = direction || (cur ? (SETTINGS_TABS.indexOf(name) > SETTINGS_TABS.indexOf(cur) ? 'left' : 'right') : 'none');
 
   $$('.tab-btn').forEach(function(b){ b.classList.toggle('is-active', b.dataset.tab === name); });
-  var panels = { folders: $('#tabFolders'), common: $('#tabCommon'), data: $('#tabData') };
+  var panels = { common: $('#tabCommon'), data: $('#tabData') };
   Object.keys(panels).forEach(function(k){
     if(panels[k]) panels[k].hidden = (k !== name);
   });
@@ -3561,201 +3684,6 @@ function switchSettingsTab(name, direction){
     void panel.offsetHeight;
     panel.style.animation = (dir === 'left' ? 'slideInFromRight' : 'slideInFromLeft') + ' .30s cubic-bezier(.22,.61,.36,1)';
   }
-}
-
-/* ── Settings drag + auto-scroll ── */
-function startAutoScrollLoop(){
-  if(settingsAutoScrollRAF) return;
-  var step = function(){
-    if(!settingsDrag || !settingsDrag.active){ settingsAutoScrollRAF = null; return; }
-    if(settingsDrag.autoScrollDir){
-      var scroller = $('.tab-scroll');
-      if(scroller) scroller.scrollTop += settingsDrag.autoScrollDir * 10;
-    }
-    settingsAutoScrollRAF = requestAnimationFrame(step);
-  };
-  settingsAutoScrollRAF = requestAnimationFrame(step);
-}
-
-function initSettingsDrag(){
-  document.addEventListener('pointerdown', function(e){
-    var grip = e.target.closest ? e.target.closest('[data-drag-folder], [data-drag-theme]') : null;
-    if(!grip) return;
-    var isFolder = grip.hasAttribute('data-drag-folder');
-    var container = isFolder ? grip.closest('[data-folder-id]') : grip.closest('[data-theme-id]');
-    if(!container) return;
-    var folderEl = isFolder ? container : container.closest('[data-folder-id]');
-    if(!folderEl) return;
-    e.preventDefault();
-    settingsDrag = {
-      kind: isFolder ? 'folder' : 'theme',
-      folderId: folderEl.dataset.folderId,
-      themeId: isFolder ? null : container.dataset.themeId,
-      startX: e.clientX, startY: e.clientY,
-      active: false, ghost: null, originalEl: container, dropTarget: null,
-      autoScrollDir: 0,
-      name: isFolder
-        ? (folderEl.querySelector('.folder-name-label') || {}).textContent
-        : (container.querySelector('.theme-name-label') || {}).textContent
-    };
-  });
-
-  document.addEventListener('pointermove', function(e){
-    if(!settingsDrag) return;
-    if(!settingsDrag.active){
-      var dist = Math.hypot(e.clientX - settingsDrag.startX, e.clientY - settingsDrag.startY);
-      if(dist < 6) return;
-      settingsDrag.active = true;
-      var ghost = document.createElement('div');
-      ghost.className = 'drag-ghost';
-      ghost.textContent = '⠿ ' + (settingsDrag.name || '(無題)');
-      document.body.appendChild(ghost);
-      settingsDrag.ghost = ghost;
-      settingsDrag.originalEl.style.opacity = '0.35';
-      if(navigator.vibrate){ try{ navigator.vibrate(10); }catch(e){} }
-      startAutoScrollLoop();
-    }
-    settingsDrag.ghost.style.left = (e.clientX + 12) + 'px';
-    settingsDrag.ghost.style.top = (e.clientY + 12) + 'px';
-    updateSettingsDropTarget(e.clientX, e.clientY);
-    var scroller = $('.tab-scroll');
-    if(scroller){
-      var rect = scroller.getBoundingClientRect();
-      var edge = 70;
-      if(e.clientY < rect.top + edge) settingsDrag.autoScrollDir = -1;
-      else if(e.clientY > rect.bottom - edge) settingsDrag.autoScrollDir = 1;
-      else settingsDrag.autoScrollDir = 0;
-    }
-  });
-
-  document.addEventListener('pointerup', function(){
-    if(!settingsDrag) return;
-    if(settingsDrag.active) performSettingsDrop();
-    cleanupSettingsDrag();
-  });
-  document.addEventListener('pointercancel', cleanupSettingsDrag);
-}
-
-function updateSettingsDropTarget(x, y){
-  $$('.drop-before, .drop-after, .drop-over').forEach(function(el){
-    el.classList.remove('drop-before', 'drop-after', 'drop-over');
-  });
-  settingsDrag.dropTarget = null;
-  var el = document.elementFromPoint(x, y);
-  if(!el) return;
-  if(settingsDrag.ghost && settingsDrag.ghost.contains(el)) return;
-
-  if(settingsDrag.kind === 'folder'){
-    var targetFolder = el.closest('.settings-folder');
-    if(!targetFolder) return;
-    if(targetFolder.dataset.folderId === settingsDrag.folderId) return;
-    var rect = targetFolder.getBoundingClientRect();
-    if(y < rect.top + rect.height / 2){
-      targetFolder.classList.add('drop-before');
-    } else {
-      targetFolder.classList.add('drop-after');
-    }
-    settingsDrag.dropTarget = { type: 'folder', el: targetFolder };
-    return;
-  }
-
-  var targetTheme = el.closest('[data-theme-id]');
-  if(targetTheme && targetTheme.dataset.themeId !== settingsDrag.themeId){
-    var r2 = targetTheme.getBoundingClientRect();
-    var midX = r2.left + r2.width / 2;
-    if(x < midX){
-      targetTheme.classList.add('drop-before');
-    } else {
-      targetTheme.classList.add('drop-after');
-    }
-    settingsDrag.dropTarget = { type: 'theme', el: targetTheme };
-    return;
-  }
-
-  var targetFolder2 = el.closest('.settings-folder');
-  if(targetFolder2){
-    targetFolder2.classList.add('drop-over');
-    settingsDrag.dropTarget = { type: 'folder-as-theme', el: targetFolder2 };
-  }
-}
-
-function performSettingsDrop(){
-  var dt = settingsDrag && settingsDrag.dropTarget;
-  if(!dt) return;
-
-  if(settingsDrag.kind === 'folder'){
-    var srcIdx = state.prompts.findIndex(function(p){ return p.id === settingsDrag.folderId; });
-    if(srcIdx === -1) return;
-    var targetFolderId = dt.el.dataset.folderId;
-    var targetIdx = state.prompts.findIndex(function(p){ return p.id === targetFolderId; });
-    if(targetIdx === -1) return;
-    var insertBefore = dt.el.classList.contains('drop-before');
-    var folder = state.prompts.splice(srcIdx, 1)[0];
-    var finalIdx;
-    if(insertBefore){
-      finalIdx = (srcIdx < targetIdx) ? targetIdx - 1 : targetIdx;
-    } else {
-      finalIdx = (srcIdx < targetIdx) ? targetIdx : targetIdx + 1;
-    }
-    finalIdx = Math.max(0, Math.min(state.prompts.length, finalIdx));
-    state.prompts.splice(finalIdx, 0, folder);
-    save(); renderFoldersEditor(); renderPromptTags(); updateDataTabBadge();
-    return;
-  }
-
-  var srcFolder = state.prompts.find(function(p){ return p.id === settingsDrag.folderId; });
-  if(!srcFolder) return;
-  var srcThemeIdx = srcFolder.themes.findIndex(function(t){ return t.id === settingsDrag.themeId; });
-  if(srcThemeIdx === -1) return;
-  var theme = srcFolder.themes[srcThemeIdx];
-
-  if(dt.type === 'theme'){
-    var targetThemeId = dt.el.dataset.themeId;
-    var targetFolderId2 = dt.el.closest('[data-folder-id]').dataset.folderId;
-    var targetFolder = state.prompts.find(function(p){ return p.id === targetFolderId2; });
-    if(!targetFolder) return;
-    var targetThemeIdx = targetFolder.themes.findIndex(function(t){ return t.id === targetThemeId; });
-    if(targetThemeIdx === -1) return;
-    var insertBefore2 = dt.el.classList.contains('drop-before');
-    srcFolder.themes.splice(srcThemeIdx, 1);
-    var finalIdx2;
-    if(srcFolder === targetFolder){
-      if(insertBefore2){
-        finalIdx2 = (srcThemeIdx < targetThemeIdx) ? targetThemeIdx - 1 : targetThemeIdx;
-      } else {
-        finalIdx2 = (srcThemeIdx < targetThemeIdx) ? targetThemeIdx : targetThemeIdx + 1;
-      }
-      finalIdx2 = Math.max(0, Math.min(targetFolder.themes.length, finalIdx2));
-      targetFolder.themes.splice(finalIdx2, 0, theme);
-    } else {
-      finalIdx2 = insertBefore2 ? targetThemeIdx : targetThemeIdx + 1;
-      finalIdx2 = Math.max(0, Math.min(targetFolder.themes.length, finalIdx2));
-      targetFolder.themes.splice(finalIdx2, 0, theme);
-      if(state.selectedThemeId === theme.id){ state.selectedPromptId = targetFolder.id; }
-    }
-  } else if(dt.type === 'folder-as-theme'){
-    var targetFolderId3 = dt.el.dataset.folderId;
-    var targetFolder3 = state.prompts.find(function(p){ return p.id === targetFolderId3; });
-    if(!targetFolder3) return;
-    if(targetFolder3 === srcFolder) return;
-    srcFolder.themes.splice(srcThemeIdx, 1);
-    targetFolder3.themes.push(theme);
-    if(state.selectedThemeId === theme.id){ state.selectedPromptId = targetFolder3.id; }
-  }
-
-  save(); renderFoldersEditor(); renderPromptTags(); renderThemeTags(); renderShareBtn(); updateDataTabBadge();
-}
-
-function cleanupSettingsDrag(){
-  if(settingsDrag){
-    if(settingsDrag.ghost && settingsDrag.ghost.parentNode) settingsDrag.ghost.parentNode.removeChild(settingsDrag.ghost);
-    if(settingsDrag.originalEl) settingsDrag.originalEl.style.opacity = '';
-  }
-  if(settingsAutoScrollRAF){ cancelAnimationFrame(settingsAutoScrollRAF); settingsAutoScrollRAF = null; }
-  $$('.drop-before, .drop-after, .drop-over').forEach(function(el){
-    el.classList.remove('drop-before', 'drop-after', 'drop-over');
-  });
-  settingsDrag = null;
 }
 
 /* ── Export / Import ── */
@@ -3844,7 +3772,7 @@ function importData(file){
     migrateSchema(); normalize();
     state.lastExportSnapshot = computeDataSnapshot();
     save();
-    renderAll(); renderFoldersEditor(); renderCommonPrompt();
+    renderAll(); renderCommonPrompt();
     setRate(state.rate); setPlayMode(state.playMode, true); setPitch(state.pitch, true);
     switchMainTab(state.mainTab);
     updateDataTabBadge();
@@ -3904,7 +3832,6 @@ document.addEventListener('DOMContentLoaded', async function(){
   }
 
   initTagInteractions();
-  initSettingsDrag();
   initSwipeNavigation();
   bindEditModalInputs();
 
@@ -4019,10 +3946,10 @@ document.addEventListener('DOMContentLoaded', async function(){
 
   var settingsBtn = $('#settingsBtn');
   if(settingsBtn) settingsBtn.addEventListener('click', function(){
-    renderFoldersEditor();
+    
     renderCommonPrompt();
     updateDataTabBadge();
-    switchSettingsTab('folders', 'none');
+    switchSettingsTab('common', 'none');
     $('#settingsModal').classList.add('show');
     document.body.classList.add('modal-open');
   });
@@ -4049,9 +3976,6 @@ document.addEventListener('DOMContentLoaded', async function(){
     save();
     updateDataTabBadge();
   });
-
-  var addFolderBtn = $('#addFolderBtn');
-  if(addFolderBtn) addFolderBtn.addEventListener('click', addNewFolder);
 
   var exportBtn = $('#exportBtn');
   if(exportBtn) exportBtn.addEventListener('click', exportData);
@@ -4148,44 +4072,7 @@ document.addEventListener('DOMContentLoaded', async function(){
     });
   }
 
-  audio.addEventListener('play', function(){
-    applyPitch();
-    document.body.classList.add('is-playing');
-    if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-    renderHistory(); updatePlayer();
-  });
-  audio.addEventListener('pause', function(){
-    document.body.classList.remove('is-playing');
-    if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
-    renderHistory(); updatePlayer();
-    if(currentId){
-      audioPositions[currentId] = audio.currentTime || 0;
-      if(db) dbSavePos(currentId, audioPositions[currentId]).catch(function(){});
-    }
-  });
-  audio.addEventListener('loadedmetadata', function(){
-    if(currentId){
-      var entry = getEntry(currentId);
-      if(entry && isFinite(audio.duration) && audio.duration > 0 &&
-         Math.abs((entry.audioDuration || 0) - audio.duration) > 0.5){
-        entry.audioDuration = audio.duration;
-        save(); renderHistory();
-      }
-    }
-    setSeekUI(); updatePositionState();
-  });
-  audio.addEventListener('timeupdate', function(){
-    if(currentId) audioPositions[currentId] = audio.currentTime;
-    if(!scrubbing) setSeekUI();
-    updatePositionState();
-    var now = Date.now();
-    if(currentId && !audio.paused && now - lastPosSaveAt > 4000){
-      lastPosSaveAt = now;
-      if(db) dbSavePos(currentId, audio.currentTime || 0).catch(function(){});
-    }
-  });
-  audio.addEventListener('ended', onEnded);
-  audio.addEventListener('error', function(){ showToast('この音声を再生できませんでした'); });
+  attachAudioEvents(audio);
 
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'hidden'){
@@ -4203,6 +4090,7 @@ document.addEventListener('DOMContentLoaded', async function(){
           navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
         }catch(e){}
       }
+      if(pitchCtx && pitchCtx.state !== 'running') pitchNeedsRebuild = true;
       tickResetStatus();
     }
   });
