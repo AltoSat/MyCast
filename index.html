@@ -768,6 +768,46 @@
     font-size:17px;font-weight:700;color:#cfd4ff;background:rgba(108,123,255,.10);
     text-align:center;line-height:1.6}
   .drop-overlay small{display:block;font-size:12px;font-weight:500;color:#a8b0d8;margin-top:8px}
+
+  /* ── Icons ── */
+  .icon-btn svg{width:22px;height:22px}
+  .genBtn .icon svg{width:32px;height:32px;display:block;margin:0 auto}
+  .folder-toggle svg{transition:transform .15s}
+  .folder-toggle[aria-expanded="true"] svg{transform:rotate(90deg)}
+
+  /* ── Search ── */
+  .omakase-btn.icon-only{margin-left:auto;padding:6px 10px;display:inline-flex;align-items:center}
+  .omakase-btn.icon-only svg{width:15px;height:15px}
+  .omakase-btn.icon-only + .omakase-btn{margin-left:0}
+  .omakase-btn.is-on{background:var(--accent);color:#fff}
+  .search-box{margin-bottom:12px}
+  .search-field{position:relative}
+  .search-field input{padding-right:42px}
+  .search-clear{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:none;
+    border-radius:50%;background:transparent;color:var(--text2);font-size:14px;cursor:pointer;font-family:inherit}
+  .search-meta{font-size:11.5px;color:var(--text2);margin:10px 2px 2px}
+  .search-results{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+  .search-item{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;font-family:inherit;
+    background:var(--card);border:1px solid var(--border);color:var(--text);cursor:pointer;
+    -webkit-appearance:none;appearance:none}
+  .search-item:active{background:var(--card2)}
+  .search-top{display:flex;align-items:center;gap:8px}
+  .search-name{flex:1;min-width:0;font-size:14px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .search-chip{flex:0 0 auto;max-width:42%;font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);
+    padding:2px 8px;border-radius:99px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .search-snip{margin-top:5px;font-size:12px;line-height:1.55;color:var(--text2);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+  .search-item mark{background:rgba(255,214,10,.30);color:#fff;border-radius:3px;padding:0 1px}
+
+  /* ── Tag drag (long-press reorder) ── */
+  .tag.drag-placeholder{opacity:.3 !important;background:transparent !important;border:1px dashed var(--accent) !important}
+  .tag.drop-hover{background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 2px var(--accent);transform:scale(1.08)}
+  .tag-ghost{position:fixed;z-index:1000;pointer-events:none;margin:0;opacity:.96;
+    transform:scale(1.08) rotate(-1.5deg);box-shadow:0 14px 34px rgba(0,0,0,.6);transition:none}
+
+  /* ── Pitch ── */
+  #pitchBtn{font-size:12px;font-variant-numeric:tabular-nums}
+  #pitchBtn.on{background:rgba(176,108,255,.22);border-color:rgba(176,108,255,.5);color:#d3b3ff}
 </style>
 </head>
 <body>
@@ -778,8 +818,8 @@
       <h1>MyCast</h1>
     </div>
     <div class="topbar-actions">
-      <button id="notebookBtn" type="button" class="icon-btn" aria-label="NotebookLM を開く" title="NotebookLM を開く">📓</button>
-      <button id="settingsBtn" type="button" class="icon-btn" aria-label="設定">⚙<span class="icon-badge" id="settingsBadge"></span></button>
+      <button id="notebookBtn" type="button" class="icon-btn" aria-label="NotebookLM を開く" title="NotebookLM を開く"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h11a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6z"/><path d="M6 4v16"/><path d="M10 9h5M10 13h5"/></svg></button>
+      <button id="settingsBtn" type="button" class="icon-btn" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="icon-badge" id="settingsBadge"></span></button>
     </div>
   </header>
 
@@ -811,20 +851,28 @@
 
     <div id="panelNew" class="main-panel">
       <section class="section">
-        <div class="step-label is-active"><span class="step-num">1</span>プロンプト<span class="hint">長押しで編集</span></div>
+        <div class="step-label is-active"><span class="step-num">1</span>プロンプト<span class="hint">ダブルタップで編集・長押しで並び替え</span></div>
         <div id="promptTags" class="tags"></div>
       </section>
       <section class="section">
         <div class="step-label is-active">
-          <span class="step-num">2</span>テーマを選択<span class="hint">長押しで編集</span>
+          <span class="step-num">2</span>テーマを選択<span class="hint">ダブルタップで編集・長押しで並び替え／プロンプトへドロップで移動</span>
+          <button id="searchBtn" type="button" class="omakase-btn icon-only" aria-label="テーマを検索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
           <button id="omakaseBtn" type="button" class="omakase-btn">おまかせ</button>
+        </div>
+        <div id="searchBox" class="search-box" hidden>
+          <div class="search-field">
+            <input type="text" id="searchInput" placeholder="テーマ名・ソーステキストで検索" autocomplete="off" autocorrect="off" enterkeyhint="search">
+            <button id="searchClear" type="button" class="search-clear" aria-label="クリア">✕</button>
+          </div>
+          <div id="searchResults" class="search-results" hidden></div>
         </div>
         <div id="tags" class="tags"></div>
       </section>
       <section class="section">
         <div class="step-label is-active"><span class="step-num">3</span>音声解説を生成する</div>
         <button id="shareBtn" type="button" class="genBtn" aria-label="音声解説を生成する">
-          <span class="icon">🎙</span>
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></span>
           <span class="main" id="shareBtnTitle"><span class="num-pill">001</span>音声解説を生成する</span>
         </button>
       </section>
@@ -871,6 +919,7 @@
       <svg class="ico-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.6" height="15" rx="1.7"/><rect x="13.4" y="4.5" width="4.6" height="15" rx="1.7"/></svg>
     </button>
     <button class="skipBtn" id="speedBtn" aria-label="再生速度を変更">1.0×</button>
+    <button class="skipBtn" id="pitchBtn" aria-label="音程を変更">#0</button>
     <button class="modeBtn" id="modeBtn" aria-label="再生モード切替"></button>
   </div>
 </div>
@@ -888,7 +937,7 @@
     </div>
     <div class="tab-scroll">
       <div id="tabFolders" class="tab-panel">
-        <p class="note">▶ でテーマ一覧を開閉。⠿ をドラッグで並び替え・別プロンプトへ移動。行をタップで編集。</p>
+        <p class="note">左の矢印でテーマ一覧を開閉。⠿ をドラッグで並び替え・別プロンプトへ移動。行をタップで編集。</p>
         <div id="foldersList"></div>
         <button id="addFolderBtn" type="button" class="add-btn" style="margin-top:12px">+ 個別プロンプトを追加</button>
       </div>
@@ -998,6 +1047,8 @@ var SETTINGS_TABS = ['folders', 'common', 'data'];
 var MIN_THEME_LEN = 2;
 var PLAY_MODES = ['single', 'continue'];
 var SPEED_STEPS = [1.0, 1.2, 1.5, 2.0];
+var PITCH_STEPS = [0, 1, 2];
+var PITCH_LABELS = ['変更なし', '半音上げる', '全音上げる'];
 var RESET_PERIOD_MS = 5 * 60 * 60 * 1000;
 var WEEKLY_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
 var WEEKLY_GOAL = 50;
@@ -1015,6 +1066,7 @@ var state = {
   lastGenId: null,
   nextNumber: 1,
   rate: 1,
+  pitch: 0,
   playMode: 'single',
   mainTab: 'new',
   lastExportSnapshot: null,
@@ -1517,6 +1569,7 @@ function normalize(){
     state.nextNumber = maxNum + 1;
   }
   if(typeof state.rate !== 'number' || state.rate < 0.5 || state.rate > 3) state.rate = 1;
+  if(PITCH_STEPS.indexOf(state.pitch) === -1) state.pitch = 0;
   if(PLAY_MODES.indexOf(state.playMode) === -1) state.playMode = 'single';
   if(TABS.indexOf(state.mainTab) === -1) state.mainTab = 'new';
   if(!state.lastExportSnapshot || typeof state.lastExportSnapshot !== 'object'){
@@ -1571,6 +1624,7 @@ function load(){
     if(typeof parsed.lastGenId === 'string') state.lastGenId = parsed.lastGenId;
     if(typeof parsed.nextNumber === 'number') state.nextNumber = parsed.nextNumber;
     if(typeof parsed.rate === 'number') state.rate = parsed.rate;
+    if(PITCH_STEPS.indexOf(parsed.pitch) !== -1) state.pitch = parsed.pitch;
     if(typeof parsed.playMode === 'string') state.playMode = parsed.playMode;
     else if(parsed.repeatMode === 'unplayed') state.playMode = 'continue';
     if(typeof parsed.resetAnchorAt === 'number' && isFinite(parsed.resetAnchorAt) && parsed.resetAnchorAt > 0){
@@ -1769,6 +1823,7 @@ function initSwipeNavigation(){
     if(!tracking) return;
     tracking = false;
     if(settingsDrag && settingsDrag.active) return;
+    if(Date.now() - lastTagDragAt < 600) return;
     if(Date.now() - startT > 900) return;
     var t = e.changedTouches[0];
     var dx = t.clientX - startX;
@@ -1860,6 +1915,118 @@ function renderShareBtn(){
   if(btn) btn.setAttribute('aria-label', formatNum(state.nextNumber) + ' 音声解説を生成する');
 }
 
+/* ── Theme search (テーマ名 + ソーステキスト) ── */
+var searchCache = {};
+function normMap(str){
+  str = String(str == null ? '' : str);
+  var out = '', map = [];
+  for(var i=0;i<str.length;i++){
+    var c = str.charAt(i), n;
+    try{ n = c.normalize('NFKC').toLowerCase(); }catch(e){ n = c.toLowerCase(); }
+    for(var j=0;j<n.length;j++){ out += n.charAt(j); map.push(i); }
+  }
+  return { t: out, map: map };
+}
+function hlText(raw, terms){
+  var nm = normMap(raw), marks = [];
+  terms.forEach(function(term){
+    var p = 0, k;
+    while((k = nm.t.indexOf(term, p)) !== -1){
+      marks.push([nm.map[k], nm.map[k + term.length - 1] + 1]);
+      p = k + term.length;
+    }
+  });
+  marks.sort(function(a, b){ return a[0] - b[0]; });
+  var merged = [];
+  marks.forEach(function(m){
+    var l = merged[merged.length - 1];
+    if(l && m[0] <= l[1]) l[1] = Math.max(l[1], m[1]); else merged.push([m[0], m[1]]);
+  });
+  var html = '', pos = 0;
+  merged.forEach(function(m){
+    html += esc(raw.slice(pos, m[0])) + '<mark>' + esc(raw.slice(m[0], m[1])) + '</mark>';
+    pos = m[1];
+  });
+  return html + esc(raw.slice(pos));
+}
+function searchThemes(q){
+  var terms = String(q || '').split(/[\s\u3000]+/).filter(Boolean)
+    .map(function(t){ return normMap(t).t; }).filter(Boolean);
+  if(!terms.length) return null;
+  var items = [];
+  state.prompts.forEach(function(f){
+    f.themes.forEach(function(t){
+      var nm = normMap(t.name || '');
+      var c = searchCache[t.id];
+      if(!c || c.src !== (t.source || '')) c = searchCache[t.id] = { src: t.source || '', n: normMap(t.source || '') };
+      var ok = true, nameHits = 0, srcIdx = -1;
+      for(var i=0;i<terms.length;i++){
+        var a = nm.t.indexOf(terms[i]), b = c.n.t.indexOf(terms[i]);
+        if(a === -1 && b === -1){ ok = false; break; }
+        if(a !== -1) nameHits++;
+        if(srcIdx === -1 && b !== -1) srcIdx = b;
+      }
+      if(ok) items.push({ folder: f, theme: t, nameHits: nameHits, srcIdx: srcIdx, c: c });
+    });
+  });
+  items.sort(function(a, b){ return b.nameHits - a.nameHits; });
+  return { terms: terms, items: items };
+}
+function renderSearch(){
+  var input = $('#searchInput'), box = $('#searchResults'), tags = $('#tags');
+  if(!input || !box) return;
+  var r = searchThemes(input.value);
+  if(!r){ box.innerHTML = ''; box.hidden = true; if(tags) tags.hidden = false; return; }
+  if(tags) tags.hidden = true;
+  box.hidden = false;
+  if(!r.items.length){ box.innerHTML = '<div class="empty">該当するテーマがありません</div>'; return; }
+  var LIMIT = 60;
+  box.innerHTML = '<div class="search-meta">' + r.items.length + '件' + (r.items.length > LIMIT ? '（先頭' + LIMIT + '件を表示）' : '') + '</div>' +
+    r.items.slice(0, LIMIT).map(function(it){
+      var snip = '';
+      if(it.srcIdx !== -1){
+        var m = it.c.n.map, len = it.c.n.t.length;
+        var s0 = Math.max(0, it.srcIdx - 14), e0 = Math.min(len - 1, it.srcIdx + 56);
+        var raw = it.c.src.slice(m[s0], m[e0] + 1).replace(/\s+/g, ' ');
+        snip = '<div class="search-snip">' + (s0 > 0 ? '…' : '') + hlText(raw, r.terms) + (e0 < len - 1 ? '…' : '') + '</div>';
+      }
+      return '<button type="button" class="search-item" data-theme="' + esc(it.theme.id) + '" data-folder="' + esc(it.folder.id) + '">' +
+        '<div class="search-top"><span class="search-name">' + hlText(it.theme.name || '(無題)', r.terms) + '</span>' +
+        '<span class="search-chip">' + esc(it.folder.name || '(無題)') + '</span></div>' + snip + '</button>';
+    }).join('');
+}
+function closeSearch(){
+  var sb = $('#searchBox'), inp = $('#searchInput'), btn = $('#searchBtn');
+  if(inp){ inp.value = ''; inp.blur(); }
+  if(sb) sb.hidden = true;
+  if(btn) btn.classList.remove('is-on');
+  renderSearch();
+}
+function toggleSearch(){
+  var sb = $('#searchBox'), btn = $('#searchBtn'), inp = $('#searchInput');
+  if(!sb) return;
+  if(sb.hidden){
+    sb.hidden = false;
+    if(btn) btn.classList.add('is-on');
+    if(inp) inp.focus();
+  } else closeSearch();
+}
+function pickSearchResult(themeId, folderId){
+  var f = state.prompts.find(function(p){ return p.id === folderId; });
+  if(!f) return;
+  var t = f.themes.find(function(x){ return x.id === themeId; });
+  if(!t) return;
+  state.selectedPromptId = f.id;
+  state.selectedThemeId = t.id;
+  save();
+  closeSearch();
+  renderPromptTags();
+  renderThemeTags();
+  var sel = $('#tags .tag[data-selected="true"]');
+  if(sel && sel.scrollIntoView){ try{ sel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }catch(e){} }
+  showToast('「' + (t.name || '(無題)') + '」を選択しました');
+}
+
 /* ── Omakase (auto theme select) ── */
 function themeLastUsed(folder, theme){
   var name = theme.name || '';
@@ -1928,6 +2095,7 @@ function addNewFolder(){
 }
 
 /* ── History ── */
+var SVG_CHEV = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
 var SVG_IMPORT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
 var SVG_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72c0 .8.87 1.29 1.56.9l10.9-6.86a1.05 1.05 0 0 0 0-1.8L9.56 4.24A1.05 1.05 0 0 0 8 5.14Z"/></svg>';
 var SVG_RESTORE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>';
@@ -2127,7 +2295,7 @@ function renderFoldersEditor(){
 
     card.innerHTML =
       '<div class="folder-head-row" data-folder-head>' +
-        '<button type="button" class="folder-toggle" data-folder-toggle aria-label="テーマ一覧を開閉" aria-expanded="' + (folder.open ? 'true' : 'false') + '">' + (folder.open ? '▼' : '▶') + '</button>' +
+        '<button type="button" class="folder-toggle" data-folder-toggle aria-label="テーマ一覧を開閉" aria-expanded="' + (folder.open ? 'true' : 'false') + '">' + SVG_CHEV + '</button>' +
         '<div class="folder-name-label">' + esc(folder.name || '(無題)') + '</div>' +
         '<div class="folder-count-label">' + folder.themes.length + '</div>' +
         '<div class="drag-grip" data-drag-folder aria-label="ドラッグ">⠿</div>' +
@@ -2289,6 +2457,7 @@ function openEditModalUI(){
 }
 function closeEditModal(){
   $('#editModal').classList.remove('show');
+  if(!$('#searchBox').hidden) renderSearch();
   editing = { type: null, folderId: null, themeId: null };
   updateModalOpenState();
   updateDataTabBadge();
@@ -2340,7 +2509,7 @@ function bindEditModalInputs(){
   });
 }
 
-/* ── Long-press to edit ── */
+/* ── Edit from main (double-tap) ── */
 function openEditFromMain(kind, id){
   if(kind === 'folder'){
     var pf = state.prompts.find(function(p){ return p.id === id; });
@@ -2367,49 +2536,175 @@ function openEditFromMain(kind, id){
   }
 }
 
-function initTagInteractions(){
-  var pressTimer = null;
-  var pendingBtn = null;
-  var pendingKind = null;
-  var startX = 0, startY = 0;
+var lastTagDragAt = 0;
 
-  function reset(){
-    clearTimeout(pressTimer); pressTimer = null; pendingBtn = null; pendingKind = null;
-  }
+function moveThemeToPrompt(themeId, folderId){
+  var src = findFolderByThemeId(themeId);
+  var dst = state.prompts.find(function(p){ return p.id === folderId; });
+  if(!src || !dst || src === dst) return;
+  var i = src.themes.findIndex(function(t){ return t.id === themeId; });
+  if(i === -1) return;
+  var th = src.themes.splice(i, 1)[0];
+  dst.themes.push(th);
+  dst.open = true;
+  if(state.selectedThemeId === th.id) state.selectedPromptId = dst.id;
+  save();
+  renderPromptTags(); renderThemeTags(); renderFoldersEditor(); renderShareBtn(); updateDataTabBadge();
+  showToast('「' + (th.name || '(無題)') + '」を「' + (dst.name || '(無題)') + '」へ移動しました');
+}
+
+/* 長押しで並び替え（ドラッグ）／ダブルタップで編集 */
+function initTagInteractions(){
+  var PRESS_MS = 380, CANCEL_PX = 9, DBL_MS = 380;
+  var press = null, drag = null, lastTap = { id: null, t: 0 };
+
+  function cancelPress(){ if(press){ clearTimeout(press.timer); press = null; } }
+  function kindOf(btn){ return btn.closest('#promptTags') ? 'prompt' : (btn.closest('#tags') ? 'theme' : null); }
 
   document.addEventListener('pointerdown', function(e){
+    if(drag) return;
     var btn = e.target.closest ? e.target.closest('button.tag') : null;
-    if(!btn) return;
-    if(btn.classList.contains('tag-add')) return;
-    var kind = null;
-    if(btn.closest('#promptTags')) kind = 'folder';
-    else if(btn.closest('#tags')) kind = 'theme';
+    if(!btn || btn.classList.contains('tag-add') || !btn.dataset.id) return;
+    var kind = kindOf(btn);
     if(!kind) return;
-    startX = e.clientX; startY = e.clientY;
-    pendingBtn = btn; pendingKind = kind;
-    clearTimeout(pressTimer);
-    pressTimer = setTimeout(function(){
-      pressTimer = null;
-      var id = pendingBtn && pendingBtn.dataset.id;
-      var k = pendingKind;
-      pendingBtn = null; pendingKind = null;
-      if(!id || !k) return;
-      suppressClickUntil = Date.now() + 800;
-      if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(err){} }
-      openEditFromMain(k, id);
-    }, LONG_PRESS_MS);
-  }, { passive:true });
+    cancelPress();
+    var p = { btn: btn, kind: kind, x: e.clientX, y: e.clientY, pid: e.pointerId };
+    p.timer = setTimeout(function(){ startDrag(p); }, PRESS_MS);
+    press = p;
+  }, { passive: true });
+
+  function startDrag(p){
+    if(press !== p) return;
+    press = null;
+    var btn = p.btn, box = btn.parentNode;
+    if(!box || !document.body.contains(btn)) return;
+    var r = btn.getBoundingClientRect();
+    var ghost = btn.cloneNode(true);
+    ghost.className = 'tag tag-ghost';
+    ghost.style.width = r.width + 'px';
+    ghost.style.height = r.height + 'px';
+    ghost.style.left = r.left + 'px';
+    ghost.style.top = r.top + 'px';
+    document.body.appendChild(ghost);
+    btn.classList.add('drag-placeholder');
+    drag = { btn: btn, box: box, kind: p.kind, ghost: ghost, pid: p.pid, ox: p.x - r.left, oy: p.y - r.top, x: p.x, y: p.y, over: null };
+    try{ box.setPointerCapture(p.pid); }catch(err){}
+    if(navigator.vibrate){ try{ navigator.vibrate(15); }catch(err){} }
+    autoScroll();
+  }
+
+  function flipMove(box, fn){
+    var kids = Array.prototype.slice.call(box.children);
+    var first = kids.map(function(k){ return k.getBoundingClientRect(); });
+    fn();
+    kids.forEach(function(k, i){
+      if(k === drag.btn) return;
+      var l = k.getBoundingClientRect();
+      var dx = first[i].left - l.left, dy = first[i].top - l.top;
+      if(!dx && !dy) return;
+      k.style.transition = 'none';
+      k.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      void k.offsetWidth;
+      k.style.transition = 'transform .2s cubic-bezier(.2,.8,.3,1)';
+      k.style.transform = '';
+      setTimeout(function(){ k.style.transition = ''; }, 240);
+    });
+  }
+
+  function moveDrag(){
+    var d = drag; if(!d) return;
+    d.ghost.style.left = (d.x - d.ox) + 'px';
+    d.ghost.style.top = (d.y - d.oy) + 'px';
+    var under = document.elementFromPoint(d.x, d.y);
+    var hov = null;
+    if(d.kind === 'theme' && under){
+      var pt = under.closest('#promptTags button.tag');
+      if(pt && !pt.classList.contains('tag-add') && pt.dataset.id !== state.selectedPromptId) hov = pt;
+    }
+    if(d.over !== hov){
+      if(d.over) d.over.classList.remove('drop-hover');
+      if(hov){ hov.classList.add('drop-hover'); if(navigator.vibrate){ try{ navigator.vibrate(8); }catch(err){} } }
+      d.over = hov;
+    }
+    if(hov || !under) return;
+    var t = under.closest('button.tag');
+    if(!t || t === d.btn || t.parentNode !== d.box || t.classList.contains('tag-add')) return;
+    var tr = t.getBoundingClientRect(), br = d.btn.getBoundingClientRect();
+    var btnFirst = !!(d.btn.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
+    var sameRow = Math.min(tr.bottom, br.bottom) - Math.max(tr.top, br.top) > Math.min(tr.height, br.height) * 0.4;
+    var mid = tr.left + tr.width / 2;
+    if(sameRow && (btnFirst ? d.x < mid : d.x > mid)) return;
+    var ref = btnFirst ? t.nextSibling : t;
+    flipMove(d.box, function(){ d.box.insertBefore(d.btn, ref); });
+  }
+
+  function autoScroll(){
+    if(!drag) return;
+    var h = window.innerHeight, y = drag.y, sp = 0;
+    if(y < 90) sp = -Math.min(14, Math.ceil((90 - y) / 6));
+    else if(y > h - 90) sp = Math.min(14, Math.ceil((y - (h - 90)) / 6));
+    if(sp){ window.scrollBy(0, sp); moveDrag(); }
+    requestAnimationFrame(autoScroll);
+  }
+
+  function endDrag(commit){
+    var d = drag; if(!d) return;
+    drag = null;
+    lastTagDragAt = Date.now();
+    suppressClickUntil = Date.now() + 450;
+    try{ d.box.releasePointerCapture(d.pid); }catch(err){}
+    if(d.over) d.over.classList.remove('drop-hover');
+    var g = d.ghost, target = (commit && d.over) ? d.over : d.btn;
+    var tr = target.getBoundingClientRect();
+    g.style.transition = 'left .16s ease, top .16s ease, transform .16s ease, opacity .16s ease';
+    if(commit && d.over){
+      g.style.left = (tr.left + tr.width / 2 - g.offsetWidth / 2) + 'px';
+      g.style.top = (tr.top + tr.height / 2 - g.offsetHeight / 2) + 'px';
+      g.style.transform = 'scale(.3)'; g.style.opacity = '0';
+    } else {
+      g.style.left = tr.left + 'px'; g.style.top = tr.top + 'px';
+      g.style.transform = 'scale(1)';
+    }
+    setTimeout(function(){ if(g.parentNode) g.parentNode.removeChild(g); }, 180);
+    d.btn.classList.remove('drag-placeholder');
+    if(!commit){ renderPromptTags(); renderThemeTags(); return; }
+    if(d.over){ moveThemeToPrompt(d.btn.dataset.id, d.over.dataset.id); return; }
+    var ids = Array.prototype.map.call(d.box.querySelectorAll('button.tag[data-id]'), function(b){ return b.dataset.id; });
+    var idx = {};
+    ids.forEach(function(id, i){ idx[id] = i; });
+    var by = function(a, b){ return idx[a.id] - idx[b.id]; };
+    if(d.kind === 'prompt') state.prompts.sort(by);
+    else { var f = getSelectedFolder(); if(f) f.themes.sort(by); }
+    save();
+    renderPromptTags(); renderThemeTags(); renderFoldersEditor(); updateDataTabBadge();
+  }
 
   document.addEventListener('pointermove', function(e){
-    if(!pressTimer && !pendingBtn) return;
-    if(Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) reset();
-  }, { passive:true });
+    if(press){
+      if(Math.hypot(e.clientX - press.x, e.clientY - press.y) > CANCEL_PX) cancelPress();
+      return;
+    }
+    if(!drag) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    moveDrag();
+  }, { passive: true });
 
   document.addEventListener('pointerup', function(){
-    clearTimeout(pressTimer); pressTimer = null;
-    pendingBtn = null; pendingKind = null;
+    if(drag){ endDrag(true); return; }
+    var p = press; cancelPress();
+    if(!p) return;
+    var now = Date.now(), id = p.btn.dataset.id;
+    if(lastTap.id === id && now - lastTap.t < DBL_MS){
+      lastTap = { id: null, t: 0 };
+      suppressClickUntil = now + 450;
+      openEditFromMain(p.kind === 'prompt' ? 'folder' : 'theme', id);
+    } else {
+      lastTap = { id: id, t: now };
+    }
   });
-  document.addEventListener('pointercancel', reset);
+  document.addEventListener('pointercancel', function(){ cancelPress(); if(drag) endDrag(false); });
+  document.addEventListener('touchmove', function(e){ if(drag) e.preventDefault(); }, { passive: false });
+
   document.addEventListener('click', function(e){
     if(Date.now() < suppressClickUntil){
       e.preventDefault();
@@ -2788,7 +3083,7 @@ async function handleAudioDrops(files){
 
 /* ── Playback ── */
 var audio = document.getElementById('audio');
-var playerEl, seekEl, pTitle, pSub, pCurrent, pTotal, playBtn, headBtn, back15Btn, speedBtn, modeBtn;
+var playerEl, seekEl, pTitle, pSub, pCurrent, pTotal, playBtn, headBtn, back15Btn, speedBtn, pitchBtn, modeBtn;
 
 function cachePlayerEls(){
   playerEl = $('#player');
@@ -2801,6 +3096,7 @@ function cachePlayerEls(){
   headBtn = $('#headBtn');
   back15Btn = $('#back15Btn');
   speedBtn = $('#speedBtn');
+  pitchBtn = $('#pitchBtn');
   modeBtn = $('#modeBtn');
 }
 
@@ -2850,6 +3146,7 @@ async function playEntry(id){
   if(audio.readyState >= 1) applyPos();
   else audio.addEventListener('loadedmetadata', applyPos, { once: true });
 
+  applyPitch();
   audio.play().catch(function(){});
 }
 
@@ -2892,6 +3189,7 @@ function togglePlay(){
     showToast('音声が取り込まれたCastがありません');
     return;
   }
+  applyPitch();
   if(audio.paused || audio.ended) audio.play().catch(function(){});
   else audio.pause();
 }
@@ -3009,6 +3307,92 @@ function cycleSpeed(){
   if(next === null) next = SPEED_STEPS[0];
   setRate(next);
 }
+
+/* ── Pitch (#0 変更なし / #1 半音 / #2 全音)：速度を変えずに音程のみ変更 ── */
+var pitchCtx = null, pitchSrc = null, pitchNode = null, pitchRouted = null;
+var PITCH_RATIO = [1, Math.pow(2, 1/12), Math.pow(2, 2/12)];
+
+function createPitchShifter(ctx){
+  var sr = ctx.sampleRate, bufT = 0.1, fadeT = 0.05;
+  var n = Math.round(bufT * sr), f = Math.round(fadeT * sr);
+  function mk(fn){ var b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); for(var i=0;i<n;i++) d[i] = fn(i); return b; }
+  function src(b){ var o = ctx.createBufferSource(); o.buffer = b; o.loop = true; return o; }
+  var fade = mk(function(i){ return i < f ? Math.sqrt(i/f) : (i >= n - f ? Math.sqrt((n-i)/f) : 1); });
+  var down = mk(function(i){ return i / n; });
+  var up = mk(function(i){ return (n - i) / n; });
+  var input = ctx.createGain(), output = ctx.createGain();
+  var m1 = src(down), m2 = src(down), m3 = src(up), m4 = src(up), f1 = src(fade), f2 = src(fade);
+  var g1 = ctx.createGain(), g2 = ctx.createGain(), g3 = ctx.createGain(), g4 = ctx.createGain();
+  var mg1 = ctx.createGain(), mg2 = ctx.createGain(), x1 = ctx.createGain(), x2 = ctx.createGain();
+  var d1 = ctx.createDelay(1), d2 = ctx.createDelay(1);
+  mg1.gain.value = 0; mg2.gain.value = 0; x1.gain.value = 0; x2.gain.value = 0;
+  m1.connect(g1); g1.connect(mg1); m3.connect(g3); g3.connect(mg1); mg1.connect(d1.delayTime);
+  m2.connect(g2); g2.connect(mg2); m4.connect(g4); g4.connect(mg2); mg2.connect(d2.delayTime);
+  f1.connect(x1.gain); f2.connect(x2.gain);
+  input.connect(d1); d1.connect(x1); x1.connect(output);
+  input.connect(d2); d2.connect(x2); x2.connect(output);
+  var t = ctx.currentTime + 0.05, t2 = t + bufT - fadeT;
+  m1.start(t); m3.start(t); f1.start(t);
+  m2.start(t2); m4.start(t2); f2.start(t2);
+  function setRatio(r){
+    var mult = 2 * (r - 1), isUp = mult > 0, a = Math.abs(mult) * 0.05, now = ctx.currentTime;
+    g1.gain.value = g2.gain.value = isUp ? 0 : 1;
+    g3.gain.value = g4.gain.value = isUp ? 1 : 0;
+    mg1.gain.setTargetAtTime(a, now, 0.01);
+    mg2.gain.setTargetAtTime(a, now, 0.01);
+  }
+  return { input: input, output: output, setRatio: setRatio };
+}
+
+function ensurePitchGraph(){
+  if(pitchCtx) return true;
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return false;
+  try{
+    pitchCtx = new AC();
+    pitchSrc = pitchCtx.createMediaElementSource(audio);
+    pitchNode = createPitchShifter(pitchCtx);
+    pitchNode.output.connect(pitchCtx.destination);
+    pitchRouted = null;
+    pitchCtx.onstatechange = function(){
+      if(pitchCtx && (pitchCtx.state === 'interrupted' || (pitchCtx.state === 'suspended' && !audio.paused))){
+        pitchCtx.resume().catch(function(){});
+      }
+    };
+    return true;
+  }catch(e){ console.warn('pitch graph failed', e); pitchCtx = null; return false; }
+}
+
+function applyPitch(){
+  if(state.pitch === 0 && !pitchCtx) return;
+  if(!ensurePitchGraph()) return;
+  if(pitchCtx.state !== 'running') pitchCtx.resume().catch(function(){});
+  var want = state.pitch === 0 ? 'bypass' : 'shift';
+  if(pitchRouted !== want){
+    try{ pitchSrc.disconnect(); }catch(e){}
+    pitchSrc.connect(want === 'bypass' ? pitchCtx.destination : pitchNode.input);
+    pitchRouted = want;
+  }
+  if(want === 'shift') pitchNode.setRatio(PITCH_RATIO[state.pitch]);
+}
+
+function updatePitchBtn(){
+  if(!pitchBtn) return;
+  pitchBtn.textContent = '#' + state.pitch;
+  pitchBtn.classList.toggle('on', state.pitch > 0);
+  pitchBtn.setAttribute('aria-label', '音程 #' + state.pitch + '（' + PITCH_LABELS[state.pitch] + '）タップで変更');
+}
+
+function setPitch(p, silent){
+  if(PITCH_STEPS.indexOf(p) === -1) p = 0;
+  state.pitch = p;
+  updatePitchBtn();
+  save();
+  applyPitch();
+  if(!silent) showToast('音程 #' + p + '（' + PITCH_LABELS[p] + '）');
+}
+
+function cyclePitch(){ setPitch((state.pitch + 1) % PITCH_STEPS.length); }
 
 /* ── Play mode (single stop / continue unplayed) ── */
 var SVG_MODE_SINGLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12h11"/><path d="M10.5 7.5l4.5 4.5-4.5 4.5"/><path d="M20 5.5v13"/></svg>';
@@ -3383,7 +3767,7 @@ function exportData(){
     selectedPromptId: state.selectedPromptId,
     selectedThemeId: state.selectedThemeId,
     nextNumber: state.nextNumber,
-    rate: state.rate, playMode: state.playMode, mainTab: state.mainTab,
+    rate: state.rate, pitch: state.pitch, playMode: state.playMode, mainTab: state.mainTab,
     resetAnchorAt: (typeof state.resetAnchorAt === 'number') ? state.resetAnchorAt : null,
     weeklyAnchorAt: (typeof state.weeklyAnchorAt === 'number') ? state.weeklyAnchorAt : null
   };
@@ -3452,6 +3836,7 @@ function importData(file){
     state.selectedThemeId = data.selectedThemeId || null;
     if(typeof data.nextNumber === 'number') state.nextNumber = data.nextNumber;
     if(typeof data.rate === 'number') state.rate = data.rate;
+    if(PITCH_STEPS.indexOf(data.pitch) !== -1) state.pitch = data.pitch;
     if(typeof data.playMode === 'string') state.playMode = data.playMode;
     else if(data.repeatMode === 'unplayed') state.playMode = 'continue';
     if(typeof data.mainTab === 'string') state.mainTab = data.mainTab;
@@ -3460,7 +3845,7 @@ function importData(file){
     state.lastExportSnapshot = computeDataSnapshot();
     save();
     renderAll(); renderFoldersEditor(); renderCommonPrompt();
-    setRate(state.rate); setPlayMode(state.playMode, true);
+    setRate(state.rate); setPlayMode(state.playMode, true); setPitch(state.pitch, true);
     switchMainTab(state.mainTab);
     updateDataTabBadge();
     tickResetStatus();
@@ -3527,6 +3912,7 @@ document.addEventListener('DOMContentLoaded', async function(){
   renderAll();
   setRate(state.rate);
   setPlayMode(state.playMode, true);
+  updatePitchBtn();
   updateDataTabBadge();
   tickResetStatus();
   startResetTicker();
@@ -3607,6 +3993,20 @@ document.addEventListener('DOMContentLoaded', async function(){
       save(); renderThemeTags();
     });
   }
+
+  var searchBtnEl = $('#searchBtn');
+  if(searchBtnEl) searchBtnEl.addEventListener('click', toggleSearch);
+  var searchInputEl = $('#searchInput');
+  if(searchInputEl) searchInputEl.addEventListener('input', renderSearch);
+  var searchClearEl = $('#searchClear');
+  if(searchClearEl) searchClearEl.addEventListener('click', function(){
+    searchInputEl.value = ''; renderSearch(); searchInputEl.focus();
+  });
+  var searchResultsEl = $('#searchResults');
+  if(searchResultsEl) searchResultsEl.addEventListener('click', function(e){
+    var it = e.target.closest('.search-item');
+    if(it) pickSearchResult(it.dataset.theme, it.dataset.folder);
+  });
 
   var omakaseBtn = $('#omakaseBtn');
   if(omakaseBtn) omakaseBtn.addEventListener('click', handleOmakase);
@@ -3719,6 +4119,7 @@ document.addEventListener('DOMContentLoaded', async function(){
   if(headBtn) headBtn.addEventListener('click', seekToStart);
   if(back15Btn) back15Btn.addEventListener('click', function(){ skip(-15); });
   if(speedBtn) speedBtn.addEventListener('click', cycleSpeed);
+  if(pitchBtn) pitchBtn.addEventListener('click', cyclePitch);
   if(modeBtn) modeBtn.addEventListener('click', togglePlayMode);
 
   if(seekEl){
@@ -3748,6 +4149,7 @@ document.addEventListener('DOMContentLoaded', async function(){
   }
 
   audio.addEventListener('play', function(){
+    applyPitch();
     document.body.classList.add('is-playing');
     if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
     renderHistory(); updatePlayer();
