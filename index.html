@@ -3356,10 +3356,20 @@ function attachAudioEvents(el){
     if(pitchCtx){
       var t0 = audio.currentTime;
       setTimeout(function(){
-        if(pitchCtx && !audio.paused && audio.currentTime === t0 && pitchCtx.state !== 'running'){
+        if(!pitchCtx || audio.paused) return;
+        if(audio.currentTime === t0 && (pitchCtx.state !== 'running' || audio.readyState >= 3)){
           pitchNeedsRebuild = true;
+          pitchStuckCount++;
           audio.pause();
-          showToast('音声処理をリセットしました。もう一度再生を押してください');
+          if(pitchStuckCount >= 2){
+            state.pitch = 0; save(); updatePitchBtn();
+            pitchStuckCount = 0;
+            showToast('再生できないため音程を #0 に戻しました。もう一度再生を押してください');
+          } else {
+            showToast('音声処理をリセットしました。もう一度再生を押してください');
+          }
+        } else if(audio.currentTime !== t0){
+          pitchStuckCount = 0;
         }
       }, 1500);
     }
@@ -3368,6 +3378,7 @@ function attachAudioEvents(el){
     renderHistory(); updatePlayer();
   });
   on('pause', function(){
+    lastPauseAt = Date.now();
     document.body.classList.remove('is-playing');
     if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
     renderHistory(); updatePlayer();
@@ -3403,7 +3414,7 @@ function attachAudioEvents(el){
 
 /* ── Pitch (#0 変更なし / #1 半音 / #2 全音)：WSOLA方式でテンポを保ったまま音程のみ変更 ── */
 var pitchCtx = null, pitchSrc = null, pitchNode = null, pitchRouted = null;
-var pitchReady = false, pitchModuleUrl = null, pitchNeedsRebuild = false;
+var pitchReady = false, pitchModuleUrl = null, pitchNeedsRebuild = false, lastPauseAt = 0, pitchStuckCount = 0;
 var PITCH_RATIO = [1, Math.pow(2, 1/12), Math.pow(2, 2/12)];
 
 /* audio要素を新品に差し替える（Web Audioとの接続は要素に紐づくため、接続を解除する唯一の方法） */
@@ -3491,7 +3502,10 @@ function preparePlayback(allowSwap){
   if(!pitchCtx && state.pitch === 0) return;
   var playing = !audio.paused && !audio.ended;
   if(allowSwap && !playing && pitchCtx){
-    if(state.pitch === 0 || pitchNeedsRebuild || pitchCtx.state === 'interrupted' || pitchCtx.state === 'closed'){
+    // 停止中に他アプリの音声などで接続が無効になることがある（状態が running のままでも無音になる）。
+    // 一定時間停止していた場合は常に作り直してから再生する。
+    var stale = pitchNeedsRebuild || pitchCtx.state !== 'running' || (Date.now() - lastPauseAt > 3000);
+    if(state.pitch === 0 || stale){
       pitchNeedsRebuild = false;
       teardownPitch();
     }
@@ -4090,7 +4104,7 @@ document.addEventListener('DOMContentLoaded', async function(){
           navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
         }catch(e){}
       }
-      if(pitchCtx && pitchCtx.state !== 'running') pitchNeedsRebuild = true;
+      if(pitchCtx && audio.paused) pitchNeedsRebuild = true;
       tickResetStatus();
     }
   });
