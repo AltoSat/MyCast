@@ -3153,7 +3153,7 @@ async function playEntry(id, auto){
   var entry = getEntry(id);
   if(!entry) return;
   if(!entry.hasAudio){ pickFileFor(id); return; }
-  preparePlayback(!auto);
+  preparePlayback(!auto, currentId !== id);
 
   if(currentId === id && audio.src){
     if(audio.paused || audio.ended) audio.play().catch(function(){});
@@ -3180,6 +3180,8 @@ async function playEntry(id, auto){
   var applyPos = function(){
     if(pos > 0.5 && audio.duration && pos < audio.duration - 1){
       audio.currentTime = pos;
+    } else if(pos <= 0.5 && audio.currentTime > 0.5){
+      audio.currentTime = 0;
     }
     setSeekUI();
     updatePositionState();
@@ -3212,6 +3214,8 @@ async function loadEntryPaused(id){
     var pos = audioPositions[id] || 0;
     if(pos > 0.5 && audio.duration && pos < audio.duration - 1){
       audio.currentTime = pos;
+    } else if(pos <= 0.5 && audio.currentTime > 0.5){
+      audio.currentTime = 0;
     }
     setSeekUI();
     updatePlayer();
@@ -3431,9 +3435,10 @@ var pitchReady = false, pitchModuleUrl = null, pitchNeedsRebuild = false, lastPa
 var PITCH_RATIO = [1, Math.pow(2, 1/12), Math.pow(2, 2/12)];
 
 /* audio要素を新品に差し替える（Web Audioとの接続は要素に紐づくため、接続を解除する唯一の方法） */
-function swapAudioElement(timeOverride){
-  var old = audio, src = old.src, t = old.currentTime || 0;
-  if(typeof timeOverride === 'number') t = timeOverride;
+function swapAudioElement(timeOverride, keepNothing){
+  var old = audio, src = keepNothing ? '' : old.src, t = keepNothing ? 0 : (old.currentTime || 0);
+  if(keepNothing){ /* 新しいCastを読み込む直前: 前のCastの位置を引き継がない */ }
+  else if(typeof timeOverride === 'number') t = timeOverride;
   else if(currentId && audioPositions[currentId] > t) t = audioPositions[currentId];
   var el = document.createElement('audio');
   el.id = 'audio'; el.setAttribute('playsinline', ''); el.preload = 'metadata';
@@ -3503,16 +3508,16 @@ function applyPitch(){
   }
 }
 
-function teardownPitch(timeOverride){
+function teardownPitch(timeOverride, keepNothing){
   if(!pitchCtx) return;
   var c = pitchCtx;
   pitchCtx = null; pitchSrc = null; pitchNode = null; pitchReady = false; pitchRouted = null;
   try{ c.close(); }catch(e){}
-  swapAudioElement(timeOverride);
+  swapAudioElement(timeOverride, keepNothing);
 }
 
 /* 再生開始の直前（ユーザー操作の中）で呼ぶ。接続が壊れていたら作り直し、#0なら素の再生に戻す */
-function preparePlayback(allowSwap){
+function preparePlayback(allowSwap, switching){
   if(!pitchCtx && state.pitch === 0) return;
   var playing = !audio.paused && !audio.ended;
   if(allowSwap && !playing && pitchCtx){
@@ -3521,7 +3526,7 @@ function preparePlayback(allowSwap){
     var stale = pitchNeedsRebuild || pitchCtx.state !== 'running' || (Date.now() - lastPauseAt > 3000);
     if(state.pitch === 0 || stale){
       pitchNeedsRebuild = false;
-      teardownPitch();
+      teardownPitch(undefined, !!switching);
     }
   }
   applyPitch();
