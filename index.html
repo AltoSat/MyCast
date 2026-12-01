@@ -105,26 +105,43 @@
   }
   .reset-right{
     flex:1;min-width:0;
-    display:flex;flex-direction:column;justify-content:center;gap:3px;
+    display:flex;align-items:stretch;gap:6px;
     border-left:1px solid var(--border);
-    padding-left:12px;
+    padding-left:10px;
   }
-  .reset-num-row{
-    display:flex;align-items:center;gap:6px;
-    font-size:11px;line-height:1.25;
-    font-variant-numeric:tabular-nums;min-width:0;
+  .task-group{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .task-group + .task-group{border-left:1px dashed var(--border);padding-left:6px}
+  .task-group-label{font-size:9.5px;font-weight:700;color:var(--text3);letter-spacing:.03em;white-space:nowrap}
+  .task-cells{display:flex;gap:4px;min-width:0}
+  .task-cell{
+    flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;
+    padding:3px 4px;border-radius:7px;background:rgba(255,255,255,.04);
+    font-variant-numeric:tabular-nums;
   }
-  .reset-num-row .num{font-weight:800;font-size:11.5px;flex:0 0 auto;letter-spacing:.02em}
-  .reset-num-row .theme{
-    flex:1;min-width:0;font-size:10.5px;font-weight:600;
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  .task-cell.has-id{cursor:pointer}
+  .task-cell.has-id:active{background:rgba(255,255,255,.12)}
+  .task-cell .num{font-weight:800;font-size:11.5px;letter-spacing:.02em;line-height:1.2}
+  .task-cell .theme{
+    font-size:9.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
-  .reset-num-row.done{color:var(--green)}
-  .reset-num-row.done .theme{color:var(--green);opacity:.85}
-  .reset-num-row.pending-left{color:#ff8a80}
-  .reset-num-row.pending-left .theme{color:#ff8a80;opacity:.85}
-  .reset-num-row.pending-right{color:var(--text2)}
-  .reset-num-row.pending-right .theme{color:var(--text3)}
+  .task-cell.done{color:var(--green)}
+  .task-cell.pending-left{color:#ff8a80}
+  .task-cell.pending-right{color:var(--text2)}
+  .task-cell.pending-right .theme{color:var(--text3)}
+  .task-cell.empty{color:var(--text3);background:transparent}
+
+  /* タスク操作シート */
+  .task-sheet-backdrop{position:fixed;inset:0;z-index:130;background:rgba(0,0,0,.55);
+    display:flex;align-items:flex-end;justify-content:center}
+  .task-sheet{width:100%;max-width:520px;background:var(--card);border-radius:18px 18px 0 0;
+    padding:14px 14px calc(var(--safe-bottom) + 14px);display:flex;flex-direction:column;gap:8px}
+  .task-sheet-title{font-size:13px;font-weight:700;color:var(--text2);text-align:center;padding:2px 0 4px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .task-sheet-btn{width:100%;padding:13px;border:none;border-radius:12px;background:var(--card2);color:var(--text);
+    font-size:15px;font-weight:650;font-family:inherit;cursor:pointer}
+  .task-sheet-btn:active{opacity:.7}
+  .task-sheet-btn.danger{color:var(--red)}
 
   /* ── Weekly reset (one line) ── */
   .weekly-reset{
@@ -844,7 +861,6 @@
   <main>
     <div class="main-tabs" id="mainTabs">
       <button class="main-tab is-active" data-tab="new">新規</button>
-      <button class="main-tab" data-tab="generating">生成中<span class="tab-count" style="display:none">0</span></button>
       <button class="main-tab" data-tab="unplayed">未再生<span class="tab-count" style="display:none">0</span></button>
       <button class="main-tab" data-tab="played">再生済<span class="tab-count" style="display:none">0</span></button>
     </div>
@@ -876,10 +892,6 @@
           <span class="main" id="shareBtnTitle"><span class="num-pill">001</span>音声解説を生成する</span>
         </button>
       </section>
-    </div>
-
-    <div id="panelGenerating" class="main-panel" hidden>
-      <div id="listGenerating" class="history"></div>
     </div>
 
     <div id="panelUnplayed" class="main-panel" hidden>
@@ -1007,7 +1019,7 @@
     <div class="match-scroll">
       <div class="match-file-info">
         <div class="match-file-name" id="matchFileName"></div>
-        <div class="match-file-hint" id="matchFileHint">紐づける生成中データを選択してください</div>
+        <div class="match-file-hint" id="matchFileHint">紐づける音声待ちのデータを選択してください</div>
       </div>
       <div id="matchCandidates" class="match-candidates"></div>
       <button id="matchNewBtn" type="button" class="data-btn">新規として追加</button>
@@ -1157,7 +1169,7 @@ var NOTEBOOK_URL = 'https://notebooklm.google.com/';
 var LONG_PRESS_MS = 550;
 var DEFAULT_PROMPT = '以下のソースを参考に、テーマ「{theme}」について音声でわかりやすく解説してください。';
 var ICON_FILE = 'icon.png';
-var TABS = ['new', 'generating', 'unplayed', 'played'];
+var TABS = ['new', 'unplayed', 'played'];
 var SETTINGS_TABS = ['common', 'data'];
 var MIN_THEME_LEN = 2;
 var PLAY_MODES = ['single', 'continue'];
@@ -1384,6 +1396,7 @@ function getPeriodNumberItems(){
   if(!info) return null;
   var start = info.currentPeriodStart;
 
+  // 左2列: 音声追加（前の期間に生成し、音声待ち or この期間に音声を追加したもの）
   var leftCandidates = state.history.filter(function(h){
     if(!(h.time < start)) return false;
     if(!h.hasAudio) return true;
@@ -1392,73 +1405,93 @@ function getPeriodNumberItems(){
   }).sort(function(a, b){ return (b.time || 0) - (a.time || 0); });
   var picked = leftCandidates.slice(0, 2);
   picked.sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
-  var items = picked.map(function(h){
-    return {
-      number: h.number,
-      done: !!h.hasAudio,
-      themeName: h.themeName || '',
-      state: h.hasAudio ? 'done' : 'pending-left'
-    };
+  var left = picked.map(function(h){
+    return { id: h.id, number: h.number, themeName: h.themeName || '', hasAudio: !!h.hasAudio,
+             state: h.hasAudio ? 'done' : 'pending-left' };
   });
 
-  var issued = state.history.filter(function(h){
-    return (h.time >= start);
-  }).sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
-  var rightItems = [];
+  // 右2列: 音声生成（この期間に生成したもの。足りない分は次の発行予定番号）
+  var issued = state.history.filter(function(h){ return (h.time >= start); })
+    .sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
+  var right = [];
   var usedNums = {};
   issued.forEach(function(h){
-    if(rightItems.length >= 2) return;
-    if(h.number <= 0) return;
-    if(usedNums[h.number]) return;
+    if(right.length >= 2) return;
+    if(h.number <= 0 || usedNums[h.number]) return;
     usedNums[h.number] = true;
-    rightItems.push({
-      number: h.number,
-      done: true,
-      themeName: h.themeName || '',
-      state: 'done'
-    });
+    right.push({ id: h.id, number: h.number, themeName: h.themeName || '', hasAudio: !!h.hasAudio, state: 'done' });
   });
-  if(rightItems.length < 2){
-    var planned = state.nextNumber;
-    var guard = 0;
-    while(rightItems.length < 2 && guard < 50){
-      if(!usedNums[planned]){
-        usedNums[planned] = true;
-        rightItems.push({ number: planned, done: false, themeName: '', state: 'pending-right' });
-      }
-      planned++;
-      guard++;
+  var planned = state.nextNumber, guard = 0;
+  while(right.length < 2 && guard < 50){
+    if(!usedNums[planned]){
+      usedNums[planned] = true;
+      right.push({ id: '', number: planned, themeName: '', hasAudio: false, state: 'pending-right' });
     }
+    planned++; guard++;
   }
-
-  return items.concat(rightItems);
+  return { left: left, right: right };
 }
 
 function renderResetNumbers(){
   var el = $('#resetNumbers');
   if(!el) return;
-  var items = getPeriodNumberItems();
-  if(!items || !items.length){
-    if(resetNumbersLastHtml !== ''){
-      el.innerHTML = '';
-      resetNumbersLastHtml = '';
-    }
+  var data = getPeriodNumberItems();
+  if(!data){
+    if(resetNumbersLastHtml !== ''){ el.innerHTML = ''; resetNumbersLastHtml = ''; }
     el.hidden = true;
     return;
   }
-  var html = items.map(function(it){
-    var cls = it.state === 'done' ? 'done' : (it.state === 'pending-left' ? 'pending-left' : 'pending-right');
+  function cell(it){
+    if(!it) return '<div class="task-cell empty"><span class="num">—</span></div>';
     var themeTxt = it.themeName ? esc(it.themeName) : (it.state === 'pending-right' ? '未発行' : '—');
-    return '<div class="reset-num-row ' + cls + '">' +
+    return '<div class="task-cell ' + it.state + (it.id ? ' has-id' : '') + '"' + (it.id ? ' data-id="' + esc(it.id) + '"' : '') + '>' +
       '<span class="num">' + formatNum(it.number) + '</span>' +
-      '<span class="theme">' + themeTxt + '</span>' +
-      '</div>';
-  }).join('');
+      '<span class="theme">' + themeTxt + '</span></div>';
+  }
+  var html =
+    '<div class="task-group"><div class="task-group-label">音声追加</div><div class="task-cells">' + cell(data.left[0]) + cell(data.left[1]) + '</div></div>' +
+    '<div class="task-group"><div class="task-group-label">音声生成</div><div class="task-cells">' + cell(data.right[0]) + cell(data.right[1]) + '</div></div>';
   if(resetNumbersLastHtml !== html){
     el.innerHTML = html;
     resetNumbersLastHtml = html;
   }
   el.hidden = false;
+}
+
+/* タスクのタップ: 音声あり → そのまま削除確認 / 音声待ち → 「音声を取り込む／削除」を選択 */
+function openTaskSheet(id){
+  var h = getEntry(id);
+  if(!h) return;
+  var old = document.getElementById('taskSheet');
+  if(old) old.remove();
+  var wrap = document.createElement('div');
+  wrap.id = 'taskSheet';
+  wrap.className = 'task-sheet-backdrop';
+  wrap.innerHTML = '<div class="task-sheet" role="dialog">' +
+    '<div class="task-sheet-title">' + formatNum(h.number) + (h.themeName ? '　' + esc(h.themeName) : '') + '</div>' +
+    '<button type="button" class="task-sheet-btn" data-act="import">音声を取り込む</button>' +
+    '<button type="button" class="task-sheet-btn danger" data-act="delete">削除</button>' +
+    '<button type="button" class="task-sheet-btn" data-act="cancel">キャンセル</button></div>';
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', function(e){
+    var btn = e.target.closest('.task-sheet-btn');
+    if(!btn && e.target !== wrap) return;
+    var act = btn ? btn.dataset.act : 'cancel';
+    wrap.remove();
+    if(act === 'import') pickFileFor(id);
+    else if(act === 'delete') deleteHistory(id);
+  });
+}
+function onTaskCellTap(e){
+  var cellEl = e.target.closest('.task-cell');
+  if(!cellEl) return;
+  e.stopPropagation();           // リセット時刻モーダルを開かない
+  var id = cellEl.dataset.id;
+  if(!id) return;
+  var h = getEntry(id);
+  if(!h) return;
+  if(h.hasAudio) deleteHistory(id);
+  else openTaskSheet(id);
 }
 
 function renderWeeklyStatus(){
@@ -1844,11 +1877,11 @@ function updateDataTabBadge(){
 /* ── Tab classification ── */
 function getEntryTab(entry){
   if(entry.hasAudio) return entry.read ? 'played' : 'unplayed';
-  return 'generating';
+  return 'none';
 }
 
 function updateMainTabCounts(){
-  var counts = { generating: 0, unplayed: 0, played: 0 };
+  var counts = { unplayed: 0, played: 0 };
   state.history.forEach(function(h){
     var tab = getEntryTab(h);
     if(counts[tab] !== undefined) counts[tab]++;
@@ -1886,14 +1919,12 @@ function switchMainTab(tab, direction){
   save();
   $$('.main-tab').forEach(function(b){ b.classList.toggle('is-active', b.dataset.tab === tab); });
   $('#panelNew').hidden = tab !== 'new';
-  $('#panelGenerating').hidden = tab !== 'generating';
   $('#panelUnplayed').hidden = tab !== 'unplayed';
   $('#panelPlayed').hidden = tab !== 'played';
   renderHistory();
 
   var panelMap = {
     new: $('#panelNew'),
-    generating: $('#panelGenerating'),
     unplayed: $('#panelUnplayed'),
     played: $('#panelPlayed')
   };
@@ -2283,7 +2314,6 @@ function renderHistory(){
   if(tab === 'new') return;
 
   var listEl = {
-    generating: $('#listGenerating'),
     unplayed: $('#listUnplayed'),
     played: $('#listPlayed')
   }[tab];
@@ -2291,9 +2321,7 @@ function renderHistory(){
 
   var visible = state.history.filter(function(h){ return getEntryTab(h) === tab; });
 
-  if(tab === 'generating'){
-    visible.sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
-  } else if(tab === 'unplayed'){
+  if(tab === 'unplayed'){
     visible.sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
   } else if(tab === 'played'){
     // 再生済になった順（最後に再生済となったものが一番上）
@@ -2306,7 +2334,6 @@ function renderHistory(){
 
   if(!visible.length){
     var msgs = {
-      generating: '生成中の項目はありません<small>「新規」タブから生成できます</small>',
       unplayed: '未再生の項目はありません<small>音声ファイルをドロップで取り込めます</small>',
       played: '再生済みの項目はありません'
     };
@@ -2880,10 +2907,8 @@ async function handleGenerate(){
     }
 
     showToast(
-      formatNum(num) + (reuseEntry ? ' を更新しました' : ' を生成中に追加しました'),
-      '生成中を見る',
-      function(){ switchMainTab('generating', 'left'); },
-      6000
+      formatNum(num) + (reuseEntry ? ' を更新しました' : ' を追加しました'),
+      null, null, 4000
     );
   } finally {
     generatingLock = false;
@@ -3036,7 +3061,7 @@ function openMatchPicker(file, allEntries, matchedEntries, resolve){
   if(hintEl){
     if(matchedEntries.length > 1) hintEl.textContent = 'テーマ名に複数一致しました。選択してください';
     else if(matchedEntries.length === 0) hintEl.textContent = 'テーマ名を含むデータが見つかりません';
-    else hintEl.textContent = '紐づける生成中データを選択してください';
+    else hintEl.textContent = '紐づける音声待ちのデータを選択してください';
   }
 
   var matchedIds = matchedEntries.map(function(h){ return h.id; });
@@ -3051,7 +3076,7 @@ function openMatchPicker(file, allEntries, matchedEntries, resolve){
   var listEl = $('#matchCandidates');
   listEl.innerHTML = '';
   if(!sorted.length){
-    listEl.innerHTML = '<div class="match-empty">生成中のデータがありません</div>';
+    listEl.innerHTML = '<div class="match-empty">音声待ちのデータがありません</div>';
   } else {
     sorted.forEach(function(entry){
       var isMatch = matchedIds.indexOf(entry.id) !== -1;
@@ -3801,6 +3826,7 @@ function importData(file){
     if(typeof data.playMode === 'string') state.playMode = data.playMode;
     else if(data.repeatMode === 'unplayed') state.playMode = 'continue';
     if(typeof data.mainTab === 'string') state.mainTab = data.mainTab;
+    if(TABS.indexOf(state.mainTab) === -1) state.mainTab = 'new';
 
     migrateSchema(); normalize();
     state.lastExportSnapshot = computeDataSnapshot();
@@ -3888,6 +3914,9 @@ document.addEventListener('DOMContentLoaded', async function(){
   }, 300);
 
   // ─── リセット時刻ステータス ───
+  var resetNumbersEl = $('#resetNumbers');
+  if(resetNumbersEl) resetNumbersEl.addEventListener('click', onTaskCellTap);
+
   var resetRow = $('#resetRow');
   if(resetRow) resetRow.addEventListener('click', openResetModal);
   var weeklyResetEl = $('#weeklyReset');
@@ -4040,7 +4069,7 @@ document.addEventListener('DOMContentLoaded', async function(){
   var clearPlayedBtn = $('#clearPlayedBtn');
   if(clearPlayedBtn) clearPlayedBtn.addEventListener('click', clearPlayed);
 
-  ['#listGenerating', '#listUnplayed', '#listPlayed'].forEach(function(sel){
+  ['#listUnplayed', '#listPlayed'].forEach(function(sel){
     var el = $(sel);
     if(!el) return;
     el.addEventListener('click', function(e){
