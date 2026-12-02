@@ -130,7 +130,7 @@
   .task-cell.pending-left{color:#ff8a80}
   .task-cell.pending-right{color:var(--text2)}
   .task-cell.pending-right .theme{color:var(--text3)}
-  .task-cell.empty{color:var(--text3);background:transparent}
+  .task-cell.blank{color:var(--text3);background:transparent}
 
   /* タスク操作シート */
   .task-sheet-backdrop{position:fixed;inset:0;z-index:130;background:rgba(0,0,0,.55);
@@ -1451,7 +1451,7 @@ function renderResetNumbers(){
     return;
   }
   function cell(it){
-    if(!it) return '<div class="task-cell empty"><span class="num">—</span><span class="theme"></span></div>';
+    if(!it) return '<div class="task-cell blank"><span class="num">—</span><span class="theme"></span></div>';
     var themeTxt = it.themeName ? esc(it.themeName) : (it.state === 'pending-right' ? '未発行' : '—');
     return '<div class="task-cell ' + it.state + (it.id ? ' has-id' : '') + '"' + (it.id ? ' data-id="' + esc(it.id) + '"' : '') + '>' +
       '<span class="num">' + formatNum(it.number) + '</span>' +
