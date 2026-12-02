@@ -122,6 +122,7 @@
   .task-cell.has-id:active{background:rgba(255,255,255,.12)}
   .task-cell .num{font-weight:800;font-size:11.5px;letter-spacing:.02em;line-height:1.2}
   .task-cell .theme{
+    min-height:2.5em;
     font-size:9.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
@@ -271,13 +272,21 @@
   /* ── Section ── */
   .section{margin-bottom:18px}
   .step-label{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--text2);
-    margin-bottom:10px;letter-spacing:.04em;flex-wrap:wrap}
+    margin-bottom:10px;letter-spacing:.04em;flex-wrap:nowrap;position:relative}
   .step-num{display:inline-flex;align-items:center;justify-content:center;
     width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
     font-size:12px;font-weight:700;flex-shrink:0}
   .step-label.is-active{color:var(--accent)}
   .step-label.is-active .step-num{background:var(--accent);color:#fff}
   .hint{color:var(--text3);font-weight:400;font-size:11px;margin-left:4px}
+  .info-btn{width:26px;height:26px;padding:0;border:none;border-radius:50%;background:transparent;color:var(--text3);
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;margin-left:-2px;
+    -webkit-appearance:none;appearance:none}
+  .info-btn svg{width:18px;height:18px}
+  .info-btn.is-on{color:var(--accent)}
+  .info-pop{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:30;padding:10px 13px;border-radius:12px;
+    background:var(--card2);border:1px solid var(--border);box-shadow:0 10px 28px rgba(0,0,0,.55);
+    font-size:12px;font-weight:500;line-height:1.6;letter-spacing:0;color:var(--text)}
 
   .omakase-btn{
     margin-left:auto;
@@ -867,12 +876,12 @@
 
     <div id="panelNew" class="main-panel">
       <section class="section">
-        <div class="step-label is-active"><span class="step-num">1</span>プロンプト<span class="hint">ダブルタップで編集・長押しで並び替え</span></div>
+        <div class="step-label is-active"><span class="step-num">1</span>プロンプト<button type="button" class="info-btn" data-info="ダブルタップで編集／長押しで並び替え" aria-label="操作のヒント"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2"/><path d="M12 7.6v.1" stroke-width="2.6"/></svg></button><div class="info-pop" hidden></div></div>
         <div id="promptTags" class="tags"></div>
       </section>
       <section class="section">
         <div class="step-label is-active">
-          <span class="step-num">2</span>テーマを選択<span class="hint">ダブルタップで編集・長押しで並び替え／プロンプトへドロップで移動</span>
+          <span class="step-num">2</span>テーマを選択<button type="button" class="info-btn" data-info="ダブルタップで編集／長押しで並び替え／長押ししたままプロンプトへ重ねると、そのプロンプトへ移動" aria-label="操作のヒント"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2"/><path d="M12 7.6v.1" stroke-width="2.6"/></svg></button><div class="info-pop" hidden></div>
           <button id="searchBtn" type="button" class="omakase-btn icon-only" aria-label="テーマを検索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
           <button id="omakaseBtn" type="button" class="omakase-btn">おまかせ</button>
         </div>
@@ -1398,10 +1407,10 @@ function getPeriodNumberItems(){
 
   // 左2列: 音声追加（前の期間に生成し、音声待ち or この期間に音声を追加したもの）
   var leftCandidates = state.history.filter(function(h){
-    if(!(h.time < start)) return false;
-    if(!h.hasAudio) return true;
-    if(h.audioAddedAt && h.audioAddedAt >= start) return true;
-    return false;
+    if(h.time >= start) return h.slot === 'add';          // この期間に「音声追加」の枠へ入れたもの
+    if(!h.hasAudio) return true;                          // 前の期間から持ち越しの音声待ち
+    if(h.audioAddedAt && h.audioAddedAt >= start) return true;   // この期間に音声を追加したもの
+    return false;   // 前の期間中に音声が入っていたものは含めない
   }).sort(function(a, b){ return (b.time || 0) - (a.time || 0); });
   var picked = leftCandidates.slice(0, 2);
   picked.sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
@@ -1411,7 +1420,7 @@ function getPeriodNumberItems(){
   });
 
   // 右2列: 音声生成（この期間に生成したもの。足りない分は次の発行予定番号）
-  var issued = state.history.filter(function(h){ return (h.time >= start); })
+  var issued = state.history.filter(function(h){ return (h.time >= start && h.slot !== 'add'); })
     .sort(function(a, b){ return (a.number || 0) - (b.number || 0); });
   var right = [];
   var usedNums = {};
@@ -1442,7 +1451,7 @@ function renderResetNumbers(){
     return;
   }
   function cell(it){
-    if(!it) return '<div class="task-cell empty"><span class="num">—</span></div>';
+    if(!it) return '<div class="task-cell empty"><span class="num">—</span><span class="theme"></span></div>';
     var themeTxt = it.themeName ? esc(it.themeName) : (it.state === 'pending-right' ? '未発行' : '—');
     return '<div class="task-cell ' + it.state + (it.id ? ' has-id' : '') + '"' + (it.id ? ' data-id="' + esc(it.id) + '"' : '') + '>' +
       '<span class="num">' + formatNum(it.number) + '</span>' +
@@ -1702,6 +1711,7 @@ function normalize(){
     if(typeof h.read !== 'boolean') h.read = false;
     if(typeof h.playedAt !== 'number' || !isFinite(h.playedAt) || h.playedAt < 0) h.playedAt = 0;
     if(typeof h.hasAudio !== 'boolean') h.hasAudio = false;
+    if(h.slot !== 'add') h.slot = '';
     if(typeof h.audioDuration !== 'number') h.audioDuration = 0;
     if(typeof h.audioAddedAt !== 'number' || !isFinite(h.audioAddedAt) || h.audioAddedAt < 0){
       h.audioAddedAt = 0;
@@ -2877,10 +2887,12 @@ async function handleGenerate(){
       reuseEntry.read = false;
       reuseEntry.title = title;
     } else {
+      var slotData = getPeriodNumberItems();
       var entry = {
         id: uid(), number: num, title: title, date: dateLabel, time: nowMs,
         read: false, playedAt: 0, hasAudio: false, audioDuration: 0, audioAddedAt: 0,
-        folderName: folder.name, themeName: theme.name
+        folderName: folder.name, themeName: theme.name,
+        slot: (slotData && slotData.left.length < 2) ? 'add' : ''
       };
       state.history.unshift(entry);
       state.lastGenId = entry.id;
@@ -2970,6 +2982,11 @@ async function importAudioTo(entry, file, isNew){
   state.mainTab = 'unplayed';
   switchMainTab('unplayed');
   tickResetStatus();
+  // 他に未再生が無く、再生中でもなければ、プレイヤーを新しい音声に切り替える
+  var othersUnplayed = state.history.filter(function(h){ return h.id !== entry.id && getEntryTab(h) === 'unplayed'; }).length;
+  if(othersUnplayed === 0 && audio.paused && getEntryTab(entry) === 'unplayed'){
+    try{ await loadEntryPaused(entry.id); }catch(e){ console.warn(e); }
+  }
 }
 
 function pickFileFor(entryId){
@@ -3801,6 +3818,7 @@ function importData(file){
           hasAudio: false,
           audioDuration: (typeof h.audioDuration === 'number') ? h.audioDuration : 0,
           audioAddedAt: 0, audioCreatedAt: 0,
+          slot: h.slot === 'add' ? 'add' : '',
           folderName: typeof h.folderName === 'string' ? h.folderName : '',
           themeName: typeof h.themeName === 'string' ? h.themeName : ''
         };
@@ -3982,6 +4000,26 @@ document.addEventListener('DOMContentLoaded', async function(){
       save(); renderThemeTags();
     });
   }
+
+  var infoTimer = null;
+  function hideInfoPops(){
+    clearTimeout(infoTimer);
+    document.querySelectorAll('.info-pop').forEach(function(p){ p.hidden = true; });
+    document.querySelectorAll('.info-btn.is-on').forEach(function(b){ b.classList.remove('is-on'); });
+  }
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest ? e.target.closest('.info-btn') : null;
+    if(!btn){ hideInfoPops(); return; }
+    var pop = btn.parentNode.querySelector('.info-pop');
+    var willShow = pop.hidden;
+    hideInfoPops();
+    if(willShow){
+      pop.textContent = btn.dataset.info;
+      pop.hidden = false;
+      btn.classList.add('is-on');
+      infoTimer = setTimeout(hideInfoPops, 4500);
+    }
+  });
 
   var searchBtnEl = $('#searchBtn');
   if(searchBtnEl) searchBtnEl.addEventListener('click', toggleSearch);
